@@ -7,6 +7,7 @@ import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -30,8 +31,9 @@ import java.util.stream.Stream;
  *       A message pattern is a full name ({@code example.orders.Order}), a prefix ending in {@code .*}, or
  *       {@code *}; a conversion names one message or field by its full name
  *       ({@code example.orders.Order.created_millis});</li>
- *   <li>with no arguments, as a protoc plugin: a {@code CodeGeneratorRequest} on stdin, a
- *       {@code CodeGeneratorResponse} on stdout, so {@code protoc --java-records_out=...} works directly.</li>
+ *   <li>without the paths, as a protoc plugin: a {@code CodeGeneratorRequest} on stdin, a
+ *       {@code CodeGeneratorResponse} on stdout. It takes the same options, as arguments or from protoc's
+ *       {@code --java-records_opt}.</li>
  * </ul>
  */
 public final class Main {
@@ -39,33 +41,41 @@ public final class Main {
     private Main() {
     }
 
-    public static void main(String[] args) throws Exception {
-        List<String> rest = new java.util.ArrayList<>(List.of(args));
-        String packageOverride = null;
-        List<Customizations.Rule> interfaces = new java.util.ArrayList<>();
-        List<Customizations.Rule> annotations = new java.util.ArrayList<>();
-        List<Customizations.Conversion> conversions = new java.util.ArrayList<>();
-        for (java.util.Iterator<String> i = rest.iterator(); i.hasNext(); ) {
-            String arg = i.next();
-            if (arg.startsWith("--package=")) {
-                packageOverride = arg.substring("--package=".length());
-            } else if (arg.startsWith("--implements=")) {
-                interfaces.add(Customizations.Rule.parse("--implements", arg.substring("--implements=".length())));
-            } else if (arg.startsWith("--annotate=")) {
-                annotations.add(Customizations.Rule.parse("--annotate", arg.substring("--annotate=".length())));
-            } else if (arg.startsWith("--convert=")) {
-                conversions.add(Customizations.Conversion.parse(arg.substring("--convert=".length())));
-            } else {
-                continue;
+    /** The options, and the arguments that are none. */
+    private record Options(String packageOverride, Customizations customizations, List<String> rest) {
+
+        static Options parse(List<String> args) {
+            String packageOverride = null;
+            List<Customizations.Rule> interfaces = new ArrayList<>();
+            List<Customizations.Rule> annotations = new ArrayList<>();
+            List<Customizations.Conversion> conversions = new ArrayList<>();
+            List<String> rest = new ArrayList<>();
+            for (String arg : args) {
+                if (arg.startsWith("--package=")) {
+                    packageOverride = arg.substring("--package=".length());
+                } else if (arg.startsWith("--implements=")) {
+                    interfaces.add(Customizations.Rule.parse("--implements", arg.substring("--implements=".length())));
+                } else if (arg.startsWith("--annotate=")) {
+                    annotations.add(Customizations.Rule.parse("--annotate", arg.substring("--annotate=".length())));
+                } else if (arg.startsWith("--convert=")) {
+                    conversions.add(Customizations.Conversion.parse(arg.substring("--convert=".length())));
+                } else {
+                    rest.add(arg);
+                }
             }
-            i.remove();
+            return new Options(packageOverride, new Customizations(interfaces, annotations, conversions), rest);
         }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Options options = Options.parse(List.of(args));
+        List<String> rest = options.rest();
         if (rest.isEmpty()) {
-            plugin();
+            plugin(List.of(args));
         } else if (rest.size() >= 2) {
             cli(
-                Path.of(rest.get(0)), Path.of(rest.get(1)), rest.subList(2, rest.size()), packageOverride,
-                new Customizations(interfaces, annotations, conversions)
+                Path.of(rest.get(0)), Path.of(rest.get(1)), rest.subList(2, rest.size()), options.packageOverride(),
+                options.customizations()
             );
         } else {
             System.err.println("usage: [--package=<java package>] [--implements=<message pattern>=<interface>]..."
@@ -126,16 +136,24 @@ public final class Main {
         Files.writeString(file, source);
     }
 
-    private static void plugin() throws Exception {
+    private static void plugin(List<String> args) throws Exception {
         CodeGeneratorRequest request = CodeGeneratorRequest.parseFrom(System.in.readAllBytes());
         CodeGeneratorResponse.Builder response = CodeGeneratorResponse.newBuilder()
             .setSupportedFeatures(CodeGeneratorResponse.Feature.FEATURE_PROTO3_OPTIONAL.getNumber());
         try {
-            FileDescriptorSet set = FileDescriptorSet.newBuilder().addAllFile(request.getProtoFileList()).build();
-            Map<String, String> sources = Generator.generate(set, request.getFileToGenerateList());
-            sources.forEach((path, content) -> response.addFileBuilder().setName(path).setContent(content));
+            // protoc joins its --java-records_opt values with commas, but a comma may also be part of a generic type
+            Options options = Options.parse(Stream.concat(
+                args.stream(), Stream.of(request.getParameter().split(",(?=--)")).filter(arg -> !arg.isEmpty())
+            ).toList());
+            if (!options.rest().isEmpty()) {
+                throw new IllegalArgumentException("unknown option '" + options.rest().get(0) + "'");
+            }
+            Generator.generate(
+                FileDescriptorSet.newBuilder().addAllFile(request.getProtoFileList()).build(),
+                request.getFileToGenerateList(), options.packageOverride(), options.customizations()
+            ).forEach((path, content) -> response.addFileBuilder().setName(path).setContent(content));
         } catch (Exception e) {
-            response.setError(e.toString());
+            response.setError(e.getMessage() == null ? e.toString() : e.getMessage());
         }
         System.out.write(response.build().toByteArray());
         System.out.flush();

@@ -1,6 +1,7 @@
+import org.gradle.plugin.compatibility.compatibility
+
 plugins {
-    `java-gradle-plugin`
-    `maven-publish`
+    id("com.gradle.plugin-publish") version "2.2.1" // brings java-gradle-plugin and maven-publish
 }
 
 // one version for the whole project: the Maven build's, read from the root pom rather than repeated here
@@ -22,12 +23,20 @@ dependencies {
 }
 
 gradlePlugin {
+    website = "https://github.com/hurelhuyag/protobuf-records"
+    vcsUrl = "https://github.com/hurelhuyag/protobuf-records.git"
     plugins {
         create("protobufRecords") {
             id = "io.github.hurelhuyag.protobuf-records"
             implementationClass = "io.github.hurelhuyag.protobuf.gradle.ProtobufRecordsPlugin"
             displayName = "protobuf-records"
             description = "Generates Java records and their codecs from .proto files"
+            tags = listOf("protobuf", "records", "java", "code-generation")
+            compatibility {
+                features {
+                    configurationCache = true
+                }
+            }
         }
     }
 }

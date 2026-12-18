@@ -51,9 +51,9 @@ jobs:
 
       - name: Show what the generator produced
         run: |
-          find example/target/generated-sources/records -name '*.java' | sort
+          find example/target/generated-sources/protobuf -name '*.java' | sort
           echo '--- Order.java'
-          cat example/target/generated-sources/records/io/github/hurelhuyag/protobuf/example/Order.java
+          cat example/target/generated-sources/protobuf/io/github/hurelhuyag/protobuf/example/Order.java
 
       - name: Surefire reports
         if: always()

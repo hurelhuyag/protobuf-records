@@ -164,36 +164,98 @@ each other. A schema type that already has that name next to it fails the build.
 leaves its message's record unprefixed, since that record is still used as itself elsewhere. Converters need a public no-arg constructor and must
 be stateless; one instance is shared per codec.
 
-## Maven wiring
+## Maven
 
-`example/pom.xml` is the reference. Three steps in `generate-sources`:
+Put your `.proto` files in `src/main/proto` and add this to `pom.xml`. It works as it is; only the versions may need
+changing.
 
-1. `io.github.ascopes:protobuf-maven-plugin` runs protoc with `javaEnabled=false` and writes a descriptor set
-   (`--include_imports`);
-2. `exec-maven-plugin` runs `io.github.hurelhuyag.protobuf.generator.Main <descriptors.pb> <output-dir>`, with
-   the generator as a plugin dependency;
-3. `build-helper-maven-plugin` adds the output directory as a source root.
+```xml
+<properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <protobuf-records.version>0.1.0</protobuf-records.version>
+    <protobuf.version>4.35.1</protobuf.version>
+</properties>
 
-The generator also speaks protoc's plugin protocol: with no arguments it reads a `CodeGeneratorRequest` from
-stdin and writes a `CodeGeneratorResponse` to stdout, so `protoc --java-records_out=...` works with a one-line
-wrapper script and no descriptor-set file at all. `--package=<name>` overrides `java_package` for everything
-generated, which is how `benchmark/` puts records and protoc's own classes side by side.
+<dependencies>
+    <dependency>
+        <groupId>io.github.hurelhuyag</groupId>
+        <artifactId>protobuf-records-api</artifactId>
+        <version>${protobuf-records.version}</version>
+    </dependency>
+</dependencies>
+
+<build>
+    <plugins>
+        <plugin>
+            <groupId>io.github.ascopes</groupId>
+            <artifactId>protobuf-maven-plugin</artifactId>
+            <version>5.1.8</version>
+            <configuration>
+                <protoc>${protobuf.version}</protoc>
+                <javaEnabled>false</javaEnabled>
+                <sourceDirectories>
+                    <sourceDirectory>${project.basedir}/src/main/proto</sourceDirectory>
+                </sourceDirectories>
+                <embedSourcesInClassOutputs>false</embedSourcesInClassOutputs>
+                <!-- incremental builds miss changed options and deleted .proto files -->
+                <incrementalCompilation>false</incrementalCompilation>
+                <cleanOutputDirectories>true</cleanOutputDirectories>
+                <plugins>
+                    <plugin kind="jvm-maven">
+                        <groupId>io.github.hurelhuyag</groupId>
+                        <artifactId>protobuf-records-generator</artifactId>
+                        <version>${protobuf-records.version}</version>
+                        <mainClass>io.github.hurelhuyag.protobuf.generator.Main</mainClass>
+                    </plugin>
+                </plugins>
+            </configuration>
+            <executions>
+                <execution>
+                    <goals>
+                        <goal>generate</goal>
+                    </goals>
+                </execution>
+            </executions>
+        </plugin>
+    </plugins>
+</build>
+```
+
+Options go below `<mainClass>`. Each is optional, and all but `--package` can be repeated. Replace the names with your
+own: a rule that matches nothing in your schema fails the build.
+
+```xml
+<jvmArgs>
+    <!-- the Java package of everything generated, instead of each file's java_package -->
+    <jvmArg>--package=com.acme.wire</jvmArg>
+    <!-- a message or a field as a Java type of your own, through your converter -->
+    <jvmArg>--convert=example.orders.Uuid=java.util.UUID:com.acme.UuidConverter</jvmArg>
+    <jvmArg>--convert=example.orders.Order.created_millis=java.time.Instant:com.acme.MillisConverter</jvmArg>
+    <!-- an interface for the records to implement -->
+    <jvmArg>--implements=example.orders.Order=com.acme.Identified</jvmArg>
+    <!-- an annotation for the records to carry -->
+    <jvmArg>--annotate=*=com.acme.WireRecord</jvmArg>
+</jvmArgs>
+```
+
+`example/pom.xml` is a complete project that uses them.
+
+Without Maven or Gradle, run `io.github.hurelhuyag.protobuf.generator.Main` yourself. It takes the same options in
+both of its modes:
+
+- as a protoc plugin, reading a `CodeGeneratorRequest` from stdin: `protoc --java-records_out=...` with a one-line
+  wrapper script, options in the script or in `--java-records_opt`;
+- with `<descriptors.pb> <output-dir>` after the options, on a descriptor set written by
+  `protoc --descriptor_set_out=... --include_imports`. `benchmark/` does this, to put records and protoc's own classes
+  side by side.
 
 ### Interfaces and annotations from the build
 
-Like conversions, what only your Java code cares about comes from the build, not the schema. Two repeatable
-arguments, each `<message pattern>=<java type>`:
-
-```xml
-<arguments>
-    <argument>--implements=example.orders.Order=com.acme.Identified</argument>
-    <argument>--annotate=*=com.acme.WireRecord</argument>
-    <argument>${project.build.directory}/generated/descriptors.pb</argument>
-    <argument>${project.build.directory}/generated-sources/records</argument>
-</arguments>
-```
+Like conversions, what only your Java code cares about comes from the build, not the schema: `--implements` and
+`--annotate`, each `<message pattern>=<java type>`. With the two above,
 
 ```java
+// generated
 @WireRecord
 public record Order(UUID id, ...) implements Identified { ... }
 ```
@@ -204,17 +266,20 @@ and `--package` does not change the names patterns see. `--implements` takes any
 satisfy — its accessors count, so `interface Identified { UUID id(); }` needs no code — and generic ones work
 (`com.acme.Keyed<java.util.UUID>`). `--annotate` takes marker annotations, which must allow `ElementType.TYPE`.
 A pattern that matches no generated message fails the build rather than doing nothing. The types are compiled
-with the generated sources, so they live in the consuming module or its dependencies. Both arguments are for the
-descriptor-set mode only, as is `--convert`; the protoc-plugin mode takes none of them.
+with the generated sources, so they live in the consuming module or its dependencies.
 
 ## Gradle
 
-`gradle-plugin/` is a Gradle plugin that does what the three Maven steps do, for every source set:
+`gradle-plugin/` is a Gradle plugin that does the same for every source set:
 
 ```kotlin
 plugins {
     java
-    id("io.github.hurelhuyag.protobuf-records") version "0.1.0-SNAPSHOT"
+    id("io.github.hurelhuyag.protobuf-records") version "0.1.0"
+}
+
+repositories {
+    mavenCentral() // the api, the generator and protoc
 }
 
 proto {
@@ -391,9 +456,17 @@ builders, and about a tenth of the generated code.
 
 Push a tag `vX.Y.Z`. `.github/workflows/release.yml` sets that version, runs the full build with its tests, signs
 the artifacts and publishes the parent pom, `protobuf-records-api` and `protobuf-records-generator` to Maven
-Central. It then creates a GitHub Release for the tag. `pom.xml` stays a `-SNAPSHOT` in git. The example and the
-benchmark are built and tested but not published. The Gradle plugin is not released by this workflow.
+Central. It then creates a GitHub Release for the tag and, in a job of its own, publishes the Gradle plugin to the
+Gradle Plugin Portal. `pom.xml` stays a `-SNAPSHOT` in git. The example and the benchmark are built and tested but
+not published.
 
-The repository needs the secrets `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` (a user token from central.sonatype.com),
-`GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`. A version on Central can never be replaced, so to approve each release by
-hand, give the `maven-central` environment a required reviewer.
+The workflow reads these secrets from the repository's `deploy` environment:
+
+| Secret | From |
+|---|---|
+| `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD` | a user token from central.sonatype.com |
+| `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | the signing key, its public half on a keyserver |
+| `GRADLE_PUBLISH_KEY`, `GRADLE_PUBLISH_SECRET` | an API key from plugins.gradle.org |
+
+A published version can never be replaced, so to approve each release by hand, give the environment a required
+reviewer.

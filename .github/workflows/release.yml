@@ -1,14 +1,18 @@
 name: Release
 
 # Push a tag vX.Y.Z and this publishes X.Y.Z of the parent pom, protobuf-records-api and
-# protobuf-records-generator to Maven Central. The version in pom.xml stays a -SNAPSHOT in git; the tag is the
-# one place a release number is written, so the two cannot disagree.
+# protobuf-records-generator to Maven Central, then the Gradle plugin to the Gradle Plugin Portal. The version in
+# pom.xml stays a -SNAPSHOT in git; the tag is the one place a release number is written, so the two cannot disagree.
 #
-# Repository secrets:
-#   CENTRAL_USERNAME, CENTRAL_PASSWORD  a user token from central.sonatype.com (Account > Generate User Token), for
-#                                       an account that has verified the io.github.hurelhuyag namespace
-#   GPG_PRIVATE_KEY                     gpg --armor --export-secret-keys <key id>, its public half on a keyserver
-#   GPG_PASSPHRASE                      that key's passphrase
+# Secrets of the deploy environment:
+#   MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD
+#       a user token from central.sonatype.com, for an account that has verified the io.github.hurelhuyag namespace
+#   GPG_PRIVATE_KEY
+#       gpg --armor --export-secret-keys <key id>, its public half on a keyserver
+#   GPG_PASSPHRASE
+#       that key's passphrase
+#   GRADLE_PUBLISH_KEY, GRADLE_PUBLISH_SECRET
+#       from plugins.gradle.org (profile > API Keys), for an account linked to the hurelhuyag GitHub user
 
 on:
   push:
@@ -22,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     # A version on Central can never be replaced or withdrawn, and the pom sets autoPublish. Give this environment a
     # required reviewer in the repository settings to hold every tag for a manual approval before anything uploads.
-    environment: maven-central
+    environment: deploy
     steps:
       - uses: actions/checkout@v5
 
@@ -34,8 +38,8 @@ jobs:
           java-version: 25
           cache: maven
           server-id: central
-          server-username: CENTRAL_USERNAME
-          server-password: CENTRAL_PASSWORD
+          server-username: MAVEN_CENTRAL_USERNAME
+          server-password: MAVEN_CENTRAL_PASSWORD
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
 
@@ -55,8 +59,8 @@ jobs:
       - name: Publish to Maven Central
         run: mvn -B --no-transfer-progress -P central deploy
         env:
-          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
-          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
 
       - name: GitHub Release
@@ -67,3 +71,33 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --title "$VERSION" --generate-notes
           api/target/protobuf-records-api-"$VERSION".jar
           generator/target/protobuf-records-generator-"$VERSION".jar
+
+  # After Maven Central, because the plugin resolves the generator and the api of its own version from there. A job of
+  # its own, so that it can be run again when it fails: the upload to Central cannot.
+  gradle-plugin:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: deploy
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+
+      # the plugin takes its version from the root pom, and its tests take the generator and the api from ~/.m2
+      - name: Version from the tag
+        run: |
+          mvn -B --no-transfer-progress versions:set -DnewVersion="${GITHUB_REF_NAME#v}" -DgenerateBackupPoms=false
+          mvn -B --no-transfer-progress -DskipTests install
+
+      - name: Publish to the Gradle Plugin Portal
+        working-directory: gradle-plugin
+        run: ./gradlew --no-daemon --console=plain build publishPlugins
+        env:
+          GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
+          GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}

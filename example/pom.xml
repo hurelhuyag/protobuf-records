@@ -38,7 +38,7 @@
 
     <build>
         <plugins>
-            <!-- 1. .proto files into a descriptor set; no protoc Java classes are generated -->
+            <!-- protoc reads the .proto files and runs the generator, whose output is compiled with the sources here -->
             <plugin>
                 <groupId>io.github.ascopes</groupId>
                 <artifactId>protobuf-maven-plugin</artifactId>
@@ -49,73 +49,31 @@
                     <sourceDirectories>
                         <sourceDirectory>${project.basedir}/src/main/resources/proto</sourceDirectory>
                     </sourceDirectories>
-                    <outputDescriptorFile>${project.build.directory}/generated/descriptors.pb</outputDescriptorFile>
-                    <outputDescriptorIncludeImports>true</outputDescriptorIncludeImports>
                     <embedSourcesInClassOutputs>false</embedSourcesInClassOutputs>
+                    <!-- incremental builds miss changed options and deleted .proto files -->
+                    <incrementalCompilation>false</incrementalCompilation>
+                    <cleanOutputDirectories>true</cleanOutputDirectories>
+                    <plugins>
+                        <plugin kind="jvm-maven">
+                            <groupId>io.github.hurelhuyag</groupId>
+                            <artifactId>protobuf-records-generator</artifactId>
+                            <version>${project.version}</version>
+                            <mainClass>io.github.hurelhuyag.protobuf.generator.Main</mainClass>
+                            <jvmArgs>
+                                <!-- optional customizations: <message pattern>=<java type>, each repeatable -->
+                                <jvmArg>--implements=example.orders.Order=io.github.hurelhuyag.protobuf.example.Identified</jvmArg>
+                                <jvmArg>--annotate=*=io.github.hurelhuyag.protobuf.example.WireRecord</jvmArg>
+                                <!-- every example.orders.Uuid field is a java.util.UUID: <message or field>=<java type>:<converter> -->
+                                <jvmArg>--convert=example.orders.Uuid=java.util.UUID:io.github.hurelhuyag.protobuf.example.UuidConverter</jvmArg>
+                            </jvmArgs>
+                        </plugin>
+                    </plugins>
                 </configuration>
                 <executions>
                     <execution>
                         <goals>
                             <goal>generate</goal>
                         </goals>
-                    </execution>
-                </executions>
-            </plugin>
-
-            <!-- 2. the descriptor set into records and codecs -->
-            <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>exec-maven-plugin</artifactId>
-                <version>3.5.0</version>
-                <dependencies>
-                    <dependency>
-                        <groupId>io.github.hurelhuyag</groupId>
-                        <artifactId>protobuf-records-generator</artifactId>
-                        <version>${project.version}</version>
-                    </dependency>
-                </dependencies>
-                <executions>
-                    <execution>
-                        <id>generate-records</id>
-                        <phase>generate-sources</phase>
-                        <goals>
-                            <goal>java</goal>
-                        </goals>
-                        <configuration>
-                            <mainClass>io.github.hurelhuyag.protobuf.generator.Main</mainClass>
-                            <includePluginDependencies>true</includePluginDependencies>
-                            <includeProjectDependencies>false</includeProjectDependencies>
-                            <arguments>
-                                <!-- optional customizations: <message pattern>=<java type>, each repeatable -->
-                                <argument>--implements=example.orders.Order=io.github.hurelhuyag.protobuf.example.Identified</argument>
-                                <argument>--annotate=*=io.github.hurelhuyag.protobuf.example.WireRecord</argument>
-                                <!-- every example.orders.Uuid field is a java.util.UUID: <message or field>=<java type>:<converter> -->
-                                <argument>--convert=example.orders.Uuid=java.util.UUID:io.github.hurelhuyag.protobuf.example.UuidConverter</argument>
-                                <argument>${project.build.directory}/generated/descriptors.pb</argument>
-                                <argument>${project.build.directory}/generated-sources/records</argument>
-                            </arguments>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-
-            <!-- 3. the generated sources are ordinary sources -->
-            <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>build-helper-maven-plugin</artifactId>
-                <version>3.6.1</version>
-                <executions>
-                    <execution>
-                        <id>add-records</id>
-                        <phase>generate-sources</phase>
-                        <goals>
-                            <goal>add-source</goal>
-                        </goals>
-                        <configuration>
-                            <sources>
-                                <source>${project.build.directory}/generated-sources/records</source>
-                            </sources>
-                        </configuration>
                     </execution>
                 </executions>
             </plugin>
