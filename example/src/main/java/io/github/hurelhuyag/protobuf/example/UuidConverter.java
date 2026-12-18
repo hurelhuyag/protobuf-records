@@ -5,20 +5,20 @@ import io.github.hurelhuyag.protobuf.ProtoConverter;
 import java.util.UUID;
 
 /**
- * Surfaces {@code example.Uuid} fields as {@link UUID}. The generated {@code UuidProtoCodec} does the wire work;
- * this only maps between the record and the JDK type, two long reads/writes each way. Registered in
- * {@code META-INF/services}, so every {@code UUID} component bound to a {@code Uuid} field uses it. Absent fields
- * stay {@code null} and {@code null} components are not written.
+ * Named by the {@code --convert=example.orders.Uuid=...} argument in {@code pom.xml}, which is why
+ * {@link Order#id()} is a {@link UUID}. The message's own record is generated as {@link ProtoUuid}, prefixed
+ * because it is only the wire side of {@link UUID}; its generated codec still does the wire work, and this only
+ * maps the two halves.
  */
-public final class UuidConverter implements ProtoConverter<Uuid, UUID> {
+public final class UuidConverter implements ProtoConverter<ProtoUuid, UUID> {
 
     @Override
-    public UUID fromWire(Uuid wire) {
+    public UUID fromWire(ProtoUuid wire) {
         return new UUID(wire.msb(), wire.lsb());
     }
 
     @Override
-    public Uuid toWire(UUID value) {
-        return new Uuid(value.getMostSignificantBits(), value.getLeastSignificantBits());
+    public ProtoUuid toWire(UUID value) {
+        return new ProtoUuid(value.getMostSignificantBits(), value.getLeastSignificantBits());
     }
 }

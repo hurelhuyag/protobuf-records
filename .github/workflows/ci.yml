@@ -38,21 +38,31 @@ jobs:
       - name: Build and test
         run: mvn -B --no-transfer-progress install
 
+      # the Gradle plugin is a Gradle build of its own; its functional tests take the generator from ~/.m2
+      - name: Build and test the Gradle plugin
+        working-directory: gradle-plugin
+        run: ./gradlew --no-daemon --console=plain build
+
       - name: Run the example
         run: >
           mvn -B -q --no-transfer-progress -pl example
           org.codehaus.mojo:exec-maven-plugin:3.5.0:java
           -Dexec.mainClass=io.github.hurelhuyag.protobuf.example.Main
 
-      - name: Show generated codec for the example
-        run: sed -n '1,60p' example/target/generated-sources/annotations/io/github/hurelhuyag/protobuf/example/PointProtoCodec.java
+      - name: Show what the generator produced
+        run: |
+          find example/target/generated-sources/records -name '*.java' | sort
+          echo '--- Order.java'
+          cat example/target/generated-sources/records/io/github/hurelhuyag/protobuf/example/Order.java
 
       - name: Surefire reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: surefire-reports-jdk${{ matrix.java }}
-          path: '**/target/surefire-reports/*.xml'
+          path: |
+            **/target/surefire-reports/*.xml
+            gradle-plugin/build/test-results/**/*.xml
           if-no-files-found: ignore
 
   # A short JMH run against protoc-generated protobuf-java, so the numbers in the README can be reproduced.

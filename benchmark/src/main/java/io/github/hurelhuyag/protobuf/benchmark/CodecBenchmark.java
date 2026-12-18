@@ -1,7 +1,8 @@
 package io.github.hurelhuyag.protobuf.benchmark;
 
-import com.google.protobuf.InvalidProtocolBufferException;
-import io.github.hurelhuyag.protobuf.DeclarativeProtobuf;
+import com.google.protobuf.MessageLite;
+import io.github.hurelhuyag.protobuf.Proto;
+import io.github.hurelhuyag.protobuf.benchmark.records.Order;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -19,15 +20,13 @@ import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Encode/decode of the same {@code bench.Order} through the generated record codec ("declarative") and through
- * protoc-generated protobuf-java messages ("protobufJava"). Run with {@code -prof gc} to see allocation per op.
- * <pre>
- * java -jar benchmark/target/benchmarks.jar -prof gc
- * </pre>
- * How to read the encode rows: a record has no place to memoize its size, so {@code encode_declarative} always
- * pays one size pass plus one write pass. protobuf-java pays the same on a freshly built message
- * ({@code encode_protobufJava} = {@code build_protobufJava} + size + write) but skips the size pass when the same
- * message object is serialised again ({@code encode_protobufJava_memoized} = write only).
+ * Encode/decode of the same {@code bench.Order} three ways: the generated record codec ("declarative"),
+ * protoc-generated protobuf-java messages used directly ("protobufJava"), and an application record carried to and
+ * from those messages by reflection ("reflectiveMapper"). The README says how to run it and shows results.
+ * <p>
+ * The rows to compare are {@code buildAndEncode_*}, from loose values to bytes, and {@code decode_*}, from bytes to
+ * an object. {@code encode_declarative} and {@code encode_protobufJava_memoized} encode one object over and over:
+ * protobuf-java keeps the size it computed the first time and skips that pass, a record has nowhere to keep it.
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -49,7 +48,7 @@ public class CodecBenchmark {
     int coupons;
 
     @Setup
-    public void setup() throws IOException {
+    public void setup() throws Exception {
         boolean large = size.equals("large");
         lines = large ? 20 : 1;
         attributes = large ? 10 : 0;
@@ -58,11 +57,14 @@ public class CodecBenchmark {
         message = Workload.message(lines, attributes, coupons);
         bytes = message.toByteArray();
         // both sides must agree on the wire before any number means anything
-        if (!Arrays.equals(bytes, DeclarativeProtobuf.encode(record))) {
+        if (!Arrays.equals(bytes, Proto.encode(record))) {
             throw new IllegalStateException("encodings differ");
         }
-        if (!record.equals(DeclarativeProtobuf.decode(bytes, Order.class))) {
+        if (!record.equals(Proto.decode(bytes, Order.class))) {
             throw new IllegalStateException("decode differs");
+        }
+        if (!Arrays.equals(bytes, buildAndEncode_reflectiveMapper()) || !record.equals(decode_reflectiveMapper())) {
+            throw new IllegalStateException("reflective mapper differs");
         }
         System.out.printf("%n# %s payload: %d bytes%n", size, bytes.length);
     }
@@ -78,15 +80,25 @@ public class CodecBenchmark {
     }
 
     @Benchmark
-    public byte[] encode_declarative() {
-        return DeclarativeProtobuf.encode(record);
+    public byte[] buildAndEncode_declarative() {
+        return Proto.encode(Workload.record(lines, attributes, coupons));
     }
 
     @Benchmark
-    public byte[] encode_protobufJava() {
-        // a fresh message each time, as an application producing events would have; toByteArray on a reused
-        // instance would hit protobuf-java's memoized size and measure only the write pass
+    public byte[] buildAndEncode_protobufJava() {
         return Workload.message(lines, attributes, coupons).toByteArray();
+    }
+
+    @Benchmark
+    public byte[] buildAndEncode_reflectiveMapper() throws ReflectiveOperationException {
+        return ((MessageLite) ReflectiveMapper.toMessage(
+            Workload.record(lines, attributes, coupons), io.github.hurelhuyag.protobuf.benchmark.proto.Order.class
+        )).toByteArray();
+    }
+
+    @Benchmark
+    public byte[] encode_declarative() {
+        return Proto.encode(record);
     }
 
     @Benchmark
@@ -96,12 +108,18 @@ public class CodecBenchmark {
 
     @Benchmark
     public Order decode_declarative() throws IOException {
-        return DeclarativeProtobuf.decode(bytes, Order.class);
+        return Proto.decode(bytes, Order.class);
     }
 
     @Benchmark
-    public io.github.hurelhuyag.protobuf.benchmark.proto.Order decode_protobufJava()
-        throws InvalidProtocolBufferException {
+    public io.github.hurelhuyag.protobuf.benchmark.proto.Order decode_protobufJava() throws IOException {
         return io.github.hurelhuyag.protobuf.benchmark.proto.Order.parseFrom(bytes);
+    }
+
+    @Benchmark
+    public Order decode_reflectiveMapper() throws IOException, ReflectiveOperationException {
+        return (Order) ReflectiveMapper.toRecord(
+            io.github.hurelhuyag.protobuf.benchmark.proto.Order.parseFrom(bytes), Order.class
+        );
     }
 }

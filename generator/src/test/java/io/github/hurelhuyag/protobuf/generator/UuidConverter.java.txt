@@ -1,0 +1,19 @@
+package demo;
+
+import io.github.hurelhuyag.protobuf.ProtoConverter;
+
+import java.util.UUID;
+
+/** Named by the {@code demo.Uuid} conversion the test passes to the generator. */
+public final class UuidConverter implements ProtoConverter<ProtoUuid, UUID> {
+
+    @Override
+    public UUID fromWire(ProtoUuid wire) {
+        return new UUID(wire.msb(), wire.lsb());
+    }
+
+    @Override
+    public ProtoUuid toWire(UUID value) {
+        return new ProtoUuid(value.getMostSignificantBits(), value.getLeastSignificantBits());
+    }
+}
