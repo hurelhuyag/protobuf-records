@@ -7,6 +7,7 @@ import com.google.protobuf.Descriptors.DescriptorValidationException;
 import com.google.protobuf.Descriptors.EnumDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FileDescriptor;
+import com.google.protobuf.Descriptors.OneofDescriptor;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -16,8 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.stream.Collectors;
 
 /**
  * Turns a {@code FileDescriptorSet} into Java sources: one record per message (nested messages, enums and oneof
@@ -60,13 +59,14 @@ public final class Generator {
         Map<String, FileDescriptor> built = new HashMap<>();
         Map<String, String> sources = new LinkedHashMap<>();
         List<String> records = new ArrayList<>();
+        for (String name : protos.keySet()) build(name, protos, built, new ArrayList<>());
         for (String name : protos.keySet()) {
             boolean wanted = filesToGenerate.isEmpty()
                 ? !name.startsWith(WELL_KNOWN_PREFIX)
                 : filesToGenerate.contains(name);
-            FileDescriptor file = build(name, protos, built, new ArrayList<>());
             if (!wanted) continue;
-            generate(file, customizations, sources);
+            FileDescriptor file = built.get(name);
+            generate(file, built.values(), customizations, sources);
             for (Descriptor message : file.getMessageTypes()) recordNames(message, records);
         }
         // a rule that matches nothing is a typo or a stale name; failing the build says so where silence would not
@@ -137,68 +137,70 @@ public final class Generator {
         return proto.toBuilder().setOptions(proto.getOptions().toBuilder().setJavaPackage(javaPackage)).build();
     }
 
-    private static void generate(FileDescriptor file, Customizations customizations, Map<String, String> sources) {
+    private static void generate(
+        FileDescriptor file, Collection<FileDescriptor> all, Customizations customizations, Map<String, String> sources
+    ) {
         String packageName = Names.javaPackage(file);
         String directory = packageName.replace('.', '/');
-        Map<String, String> extra = importableTypes(file, customizations);
+        Set<String> topLevel = new HashSet<>();
+        for (FileDescriptor other : all) {
+            if (!Names.javaPackage(other).equals(packageName)) continue;
+            for (Descriptor message : other.getMessageTypes()) topLevel.add(Names.recordName(message, customizations));
+            for (EnumDescriptor enumType : other.getEnumTypes()) topLevel.add(enumType.getName());
+        }
+        Set<String> nestedNames = new HashSet<>();
+        Set<String> introduced = new HashSet<>();
+        for (Descriptor message : file.getMessageTypes()) {
+            nestedNames(message, customizations, nestedNames);
+            introducedTypes(message, customizations, introduced);
+        }
+        Sources.Scope scope = Sources.Scope.of(packageName, topLevel, nestedNames, introduced);
         for (EnumDescriptor enumType : file.getEnumTypes()) {
-            put(sources, path(directory, enumType.getName()), EnumWriter.write(enumType), packageName, extra);
+            put(sources, path(directory, enumType.getName()), EnumWriter.write(enumType), scope);
         }
         for (Descriptor message : file.getMessageTypes()) {
             put(
                 sources, path(directory, Names.recordName(message, customizations)),
-                RecordWriter.write(message, customizations), packageName, extra
+                RecordWriter.write(message, customizations), scope
             );
-            codecs(message, customizations, directory, packageName, extra, sources);
+            codecs(message, customizations, directory, scope, sources);
         }
     }
 
     private static void codecs(
-        Descriptor message, Customizations customizations, String directory, String packageName,
-        Map<String, String> extra, Map<String, String> sources
+        Descriptor message, Customizations customizations, String directory, Sources.Scope scope,
+        Map<String, String> sources
     ) {
         String path = path(directory, simpleName(Names.codecName(message, customizations)));
-        put(sources, path, CodecWriter.write(message, customizations), packageName, extra);
+        put(sources, path, CodecWriter.write(message, customizations), scope);
         for (Descriptor nested : message.getNestedTypes()) {
             if (!nested.getOptions().getMapEntry()) {
-                codecs(nested, customizations, directory, packageName, extra, sources);
+                codecs(nested, customizations, directory, scope, sources);
             }
         }
     }
 
-    private static void put(
-        Map<String, String> sources, String path, String source, String packageName, Map<String, String> extra
-    ) {
-        sources.put(path, Sources.simplify(source, packageName, extra));
+    private static void put(Map<String, String> sources, String path, String source, Sources.Scope scope) {
+        sources.put(path, Sources.simplify(source, scope));
     }
 
-    /**
-     * Types a converter or a customization introduced, ready to be imported: only those whose simple name cannot be
-     * confused with a type this file declares or with another introduced type.
-     */
-    private static Map<String, String> importableTypes(FileDescriptor file, Customizations customizations) {
-        Set<String> declared = new HashSet<>();
-        for (Descriptor message : file.getMessageTypes()) declared.add(Names.recordName(message, customizations));
-        for (EnumDescriptor enumType : file.getEnumTypes()) declared.add(enumType.getName());
-        Set<String> introduced = new TreeSet<>();
-        for (Descriptor message : file.getMessageTypes()) introducedTypes(message, customizations, introduced);
-        Map<String, Long> bySimpleName = introduced.stream()
-            .collect(Collectors.groupingBy(Generator::simpleName, Collectors.counting()));
-        Map<String, String> importable = new LinkedHashMap<>();
-        for (String type : introduced) {
-            String simple = simpleName(type);
-            // a type of the file's own package needs no import: its prefix is dropped like any other's from there
-            boolean ownPackage = type.equals(Names.javaPackage(file) + "." + simple);
-            if (!declared.contains(simple) && bySimpleName.get(simple) == 1 && type.contains(".") && !ownPackage) {
-                importable.put(type, simple);
-            }
+    /** Simple names of everything declared inside a message's record: messages, enums, oneofs and their cases. */
+    private static void nestedNames(Descriptor message, Customizations customizations, Set<String> names) {
+        for (EnumDescriptor enumType : message.getEnumTypes()) names.add(enumType.getName());
+        for (OneofDescriptor oneof : message.getRealOneofs()) {
+            names.add(Names.oneofType(oneof));
+            for (FieldDescriptor member : oneof.getFields()) names.add(Names.oneofCase(member));
         }
-        return importable;
+        for (Descriptor nested : message.getNestedTypes()) {
+            if (nested.getOptions().getMapEntry()) continue;
+            names.add(Names.recordName(nested, customizations));
+            nestedNames(nested, customizations, names);
+        }
     }
 
+    /** Qualified names of the types the build put into a message's record: interfaces, annotations, conversions. */
     private static void introducedTypes(Descriptor message, Customizations customizations, Set<String> types) {
-        // a generic interface is imported by its raw name; its type arguments are left as written
-        for (String type : customizations.interfacesFor(message)) types.add(type.split("<", 2)[0]);
+        for (String type : customizations.interfacesFor(message)) types.addAll(Sources.typeNames(type));
         types.addAll(customizations.annotationsFor(message));
         for (Field field : TypeMapper.fields(message, customizations)) {
             if (field instanceof Field.Singular s) add(types, s.value());
@@ -216,7 +218,7 @@ public final class Generator {
     }
 
     private static void add(Set<String> types, Value value) {
-        if (value.converterClass() != null) types.add(value.type());
+        if (value.converterClass() != null) types.addAll(Sources.typeNames(value.type()));
     }
 
     private static String path(String directory, String simpleName) {

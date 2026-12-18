@@ -62,6 +62,19 @@ message Point {
   int32 y = 2;
 }
 
+// Every shape a bytes field comes in: ByteBuffer everywhere, and nothing a caller does to one reaches the record.
+message Blobs {
+  bytes plain = 1;
+  optional bytes maybe = 2;
+  repeated bytes many = 3;
+  map<string, bytes> by_name = 4;
+  optional google.protobuf.BytesValue wrapped = 5;
+  oneof choice {
+    bytes data = 6;
+    string text = 7;
+  }
+}
+
 // A recursive message.
 message Tree {
   string name = 1;

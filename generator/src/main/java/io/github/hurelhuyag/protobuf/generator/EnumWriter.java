@@ -20,8 +20,6 @@ final class EnumWriter {
         SourceWriter w = new SourceWriter();
         String packageName = Names.javaPackage(enumType.getFile());
         if (!packageName.isEmpty()) w.line("package " + packageName + ";").line("");
-        w.line("import javax.annotation.processing.Generated;");
-        w.line("");
         body(w, enumType, true);
         return w.toString();
     }
@@ -33,7 +31,7 @@ final class EnumWriter {
             constants.putIfAbsent(Names.enumConstant(value), value.getNumber());
         }
         w.line("/** Generated from {@code " + enumType.getFullName() + "}. */");
-        if (topLevel) w.line("@Generated(\"" + Generator.NAME + "\")");
+        if (topLevel) w.line("@javax.annotation.processing.Generated(\"" + Generator.NAME + "\")");
         w.open("public enum " + enumType.getName() + " {");
         w.line("");
         for (Map.Entry<String, Integer> constant : constants.entrySet()) {
@@ -50,7 +48,7 @@ final class EnumWriter {
         w.line("");
         w.line("/** The value number to write. */");
         w.open("public int number() {");
-        w.line("if (this == UNRECOGNIZED) throw new IllegalArgumentException(\"" + enumType.getFullName()
+        w.line("if (this == UNRECOGNIZED) throw new java.lang.IllegalArgumentException(\"" + enumType.getFullName()
             + ".UNRECOGNIZED cannot be encoded\");");
         w.line("return number;");
         w.close();

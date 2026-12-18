@@ -44,6 +44,7 @@ message Order {
   repeated Line lines = 6;
   map<string, string> attributes = 7;
   optional int32 discount_percent = 8;
+  bytes signature = 11;
 
   // one of these, or none: the generator makes it a sealed interface, so "both" cannot be written down
   oneof payment {

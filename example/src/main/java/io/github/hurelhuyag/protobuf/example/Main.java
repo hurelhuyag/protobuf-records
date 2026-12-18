@@ -3,6 +3,7 @@ package io.github.hurelhuyag.protobuf.example;
 import io.github.hurelhuyag.protobuf.Proto;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
@@ -38,6 +39,7 @@ public final class Main {
             List.of(new Line("SKU-1", 2, 1999L), new Line("SKU-2", 1, 4950L)),
             Map.of("gift", "yes"),
             10,
+            ByteBuffer.wrap(new byte[]{1, 2, 3}),
             new Order.Payment.CardToken("tok_123")
         );
     }

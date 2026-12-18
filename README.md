@@ -16,6 +16,7 @@ message Order {
   repeated Line lines = 6;
   map<string, string> attributes = 7;
   optional int32 discount_percent = 8;
+  bytes signature = 11;
   oneof payment {
     string card_token = 9;
     string invoice_ref = 10;
@@ -32,9 +33,10 @@ public record Order(
     Status status,
     Instant createdAt,                // google.protobuf.Timestamp
     Address shipping,                 // optional: null = absent
-    List<Line> lines,                 // never null
-    Map<String, String> attributes,
+    List<Line> lines,                 // never null, immutable
+    Map<String, String> attributes,   // never null, immutable, keeps its order
     Integer discountPercent,          // optional: null = absent
+    ByteBuffer signature,             // bytes: read-only, compared by content
     Order.Payment payment             // oneof: null, or exactly one case
 ) {
     public Order {
@@ -42,8 +44,15 @@ public record Order(
         Objects.requireNonNull(customer, "example.orders.Order.customer is not optional");
         Objects.requireNonNull(status, "example.orders.Order.status is not optional");
         Objects.requireNonNull(createdAt, "example.orders.Order.created_at is not optional");
-        if (lines == null) lines = List.of();
-        if (attributes == null) attributes = Map.of();
+        Objects.requireNonNull(signature, "example.orders.Order.signature is not optional");
+        lines = ImmutableFields.list(lines);          // a copy, unless it is immutable already
+        attributes = ImmutableFields.map(attributes);
+        signature = ImmutableFields.byteBuffer(signature);
+    }
+
+    @Override
+    public ByteBuffer signature() {
+        return signature.duplicate();                 // a position of the caller's own
     }
 
     public sealed interface Payment {
@@ -74,12 +83,12 @@ is enough, and the choice is the lossless one in every case.
 | `int64` `sint64` `sfixed64` | `long` |
 | `uint64` `fixed64` | `long` — two's complement; print with `Long.toUnsignedString` |
 | `float` `double` `bool` `string` | `float` `double` `boolean` `String` |
-| `bytes` | `ByteBuffer`, read-only on decode, compared by content |
+| `bytes` | `ByteBuffer`, read-only, compared by content |
 | `optional T` (explicit presence) | the boxed type; `null` = absent |
 | message field | the generated record; required, the constructor refuses `null` |
 | `optional` message field | the generated record; `null` = absent |
-| `repeated T` | `List<T>`, never null — an absent field is `List.of()` |
-| `map<K, V>` | `Map<K, V>`, never null |
+| `repeated T` | `List<T>`, immutable, never null — an absent field is `List.of()` |
+| `map<K, V>` | `Map<K, V>`, immutable, in insertion order, never null |
 | enum | a generated enum plus `UNRECOGNIZED`, with `number()` / `forNumber(int)` on it |
 | `oneof` | a nested **sealed interface** with one record per member |
 | nested message / enum | a record or enum nested inside the outer record, as the schema nests it |
@@ -143,8 +152,8 @@ public final class UuidConverter implements ProtoConverter<ProtoUuid, UUID> {
 Naming a **message** converts every field of that type, wherever it is used: declare it once, not per field.
 Naming a **field** converts that field alone and takes precedence over its message type's conversion; it is also
 the way to convert a scalar. Names are schema full names, so `--package` does not change them, and a message of
-an imported file can be converted too. A name that is not in the schema, a map field or a map entry, or the same
-name converted twice, fails the build.
+an imported file can be converted too. The Java type may be generic (`java.util.Optional<java.lang.String>`). A name
+that is not in the schema, a map field or a map entry, or the same name converted twice, fails the build.
 
 `W` is what the generator would otherwise have used — the generated record for a message field, the boxed scalar
 type for a scalar field, the JDK type for a well-known type (`Instant` for `Timestamp`) — and the generated codec
@@ -282,8 +291,12 @@ the api dependency — the two must not share a classpath.
   would be an invalid message cannot be built. Strings, bytes and enums decode to their defaults when absent, so
   only a missing message field can trip it on decode — and it does: proto3 has no `required`, so a peer that
   omits such a field (or predates it) produces bytes this side refuses. Mark the field `optional` to accept that.
-- Absent repeated and map fields decode to `List.of()` / `Map.of()`, and the canonical constructor normalises
-  `null` collections to empty ones, so those components are never null.
+- Records are immutable. The constructor copies every list, map and buffer it is given, so nothing the caller kept can
+  change the record, and the accessors hand out nothing that can be changed. A list or map that already came from a
+  decoded record is not copied again, nor is what decoding itself produces. The one thing the generator cannot vouch
+  for is a type of your own: a converter should return an immutable one.
+- Collections are never null: an absent field is empty, and so is one built from `null`. A list refuses `null`
+  elements, and a map keeps its order, so a record encodes to the same bytes every time.
 - An enum value this build does not know decodes to `UNRECOGNIZED`; encoding it throws `IllegalArgumentException`.
 - Malformed input throws `IOException`.
 
@@ -298,21 +311,22 @@ the api dependency — the two must not share a classpath.
 
 | ns/op, allocated bytes/op | small (111 B) | | large (775 B) | |
 |---|---|---|---|---|
-| **write** — generated records | **447 ns** | **907 B** | **4 051 ns** | **6 712 B** |
-| write — protobuf-java | 634 ns | 1 080 B | 6 120 ns | 9 245 B |
-| write — reflective mapper | 10 740 ns | 10 984 B | 57 793 ns | 69 323 B |
-| **read** — generated records | **442 ns** | **776 B** | **3 208 ns** | **5 840 B** |
-| read — protobuf-java | 582 ns | 1 128 B | 4 293 ns | 7 877 B |
-| read — reflective mapper | 6 072 ns | 9 248 B | 32 327 ns | 48 448 B |
+| **write** — generated records | **450 ns** | **835 B** | **4 439 ns** | **7 685 B** |
+| write — protobuf-java | 610 ns | 1 048 B | 5 926 ns | 8 952 B |
+| write — reflective mapper | 10 261 ns | 10 933 B | 55 608 ns | 70 446 B |
+| **read** — generated records | **421 ns** | **824 B** | **3 362 ns** | **6 152 B** |
+| read — protobuf-java | 560 ns | 1 128 B | 4 341 ns | 7 877 B |
+| read — reflective mapper | 5 972 ns | 9 344 B | 33 978 ns | 52 088 B |
 
-Write is building the value and encoding it; read is decoding into an object. Generated records take 29–34% less time
-than protobuf-java to write and 24–25% less to read: fields land in locals and one constructor call, with no builder,
-no unknown-field set and no memoized-hash slots, and a scratch table sizes each embedded message exactly once.
+Write is building the value and encoding it; read is decoding into an object. Generated records take 25–26% less time
+than protobuf-java to write and 22–25% less to read: fields land in locals and one constructor call, with no builder,
+no unknown-field set and no memoized-hash slots, a scratch table sizes each embedded message exactly once, and
+decoded collections go into the record without being copied.
 
 The reflective mapper is the one in `benchmark/`, which looks methods up on every call. One that caches them would be
 faster, but would still build every protobuf-java message on the way.
 
-protobuf-java wins one case: encoding the *same* message object again (249 ns against 353 small, 2 258 against 3 008
+protobuf-java wins one case: encoding the *same* message object again (230 ns against 360 small, 2 372 against 3 114
 large), because it remembers the size it computed the first time. Keep the `byte[]` if you send one value repeatedly.
 
 Measured with JDK 25 and protobuf-java 4.35.1 on an i7-1355U laptop running on battery, with the full run below pinned

@@ -6,7 +6,11 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,7 +39,8 @@ class ExampleTest {
     @Test
     void absentFields() throws IOException {
         Order minimal = new Order(
-            new UUID(0, 0), "", Status.STATUS_UNSPECIFIED, Instant.EPOCH, null, null, null, null, null
+            new UUID(0, 0), "", Status.STATUS_UNSPECIFIED, Instant.EPOCH, null, null, null, null,
+            ByteBuffer.allocate(0), null
         );
         Order decoded = Proto.decode(Proto.encode(minimal), Order.class);
         assertEquals(minimal, decoded);
@@ -46,13 +51,58 @@ class ExampleTest {
         assertEquals(Status.STATUS_UNSPECIFIED, decoded.status());
         assertEquals(List.of(), decoded.lines());
         assertEquals(Map.of(), decoded.attributes());
+        assertEquals(ByteBuffer.allocate(0), decoded.signature());
+    }
+
+    /** The record holds copies: changing the collections it was built from does not change it. */
+    @Test
+    void collectionsAreCopied() {
+        List<Line> lines = new ArrayList<>(List.of(new Line("SKU-1", 1, 100L)));
+        Map<String, String> attributes = new HashMap<>(Map.of("gift", "yes"));
+        Order order = new Order(
+            new UUID(0, 1), "ann", Status.NEW, Instant.EPOCH, null, lines, attributes, null,
+            ByteBuffer.allocate(0), null
+        );
+        lines.clear();
+        attributes.clear();
+        assertEquals(List.of(new Line("SKU-1", 1, 100L)), order.lines());
+        assertEquals(Map.of("gift", "yes"), order.attributes());
+    }
+
+    /** Neither a record that was built nor one that was decoded hands out a collection that can be changed. */
+    @Test
+    void collectionsAreUnmodifiable() throws IOException {
+        Order built = new Order(
+            new UUID(0, 1), "ann", Status.NEW, Instant.EPOCH, null,
+            new ArrayList<>(List.of(new Line("SKU-1", 1, 100L))), new HashMap<>(Map.of("gift", "yes")), null,
+            ByteBuffer.allocate(0), null
+        );
+        for (Order order : List.of(built, Proto.decode(Proto.encode(built), Order.class))) {
+            assertThrows(UnsupportedOperationException.class, () -> order.lines().clear());
+            assertThrows(UnsupportedOperationException.class, () -> order.attributes().clear());
+        }
+    }
+
+    /** A map is copied in its own order, so the bytes do not depend on the JVM that wrote them. */
+    @Test
+    void mapsKeepTheirOrder() throws IOException {
+        Map<String, String> attributes = new LinkedHashMap<>();
+        for (String key : List.of("zulu", "alpha", "mike", "bravo", "yankee")) attributes.put(key, "");
+        Order order = new Order(
+            new UUID(0, 1), "ann", Status.NEW, Instant.EPOCH, null, null, attributes, null, ByteBuffer.allocate(0), null
+        );
+        assertEquals(List.copyOf(attributes.keySet()), List.copyOf(order.attributes().keySet()));
+        assertEquals(
+            List.copyOf(attributes.keySet()),
+            List.copyOf(Proto.decode(Proto.encode(order), Order.class).attributes().keySet())
+        );
     }
 
     /** A field without {@code optional} is required: the record cannot be built without it. */
     @Test
     void requiredFieldRejectsNull() {
         NullPointerException e = assertThrows(NullPointerException.class, () -> new Order(
-            null, "ann", Status.NEW, Instant.EPOCH, null, List.of(), Map.of(), null, null
+            null, "ann", Status.NEW, Instant.EPOCH, null, List.of(), Map.of(), null, ByteBuffer.allocate(0), null
         ));
         assertEquals("example.orders.Order.id is not optional", e.getMessage());
     }
@@ -71,7 +121,7 @@ class ExampleTest {
     void oneofIsASealedInterface() throws IOException {
         Order invoice = new Order(
             new UUID(0, 7), "bob", Status.NEW, Instant.EPOCH, null, List.of(), Map.of(), null,
-            new Order.Payment.InvoiceRef("INV-7")
+            ByteBuffer.allocate(0), new Order.Payment.InvoiceRef("INV-7")
         );
         Order decoded = Proto.decode(Proto.encode(invoice), Order.class);
         assertEquals("invoice INV-7", Main.describe(decoded.payment()));

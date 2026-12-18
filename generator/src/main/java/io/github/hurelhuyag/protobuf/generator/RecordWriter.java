@@ -3,6 +3,7 @@ package io.github.hurelhuyag.protobuf.generator;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.EnumDescriptor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -10,6 +11,8 @@ import java.util.List;
  * it exactly as the schema nests them.
  */
 final class RecordWriter {
+
+    private static final String IMMUTABLE = "io.github.hurelhuyag.protobuf.internal.ImmutableFields.";
 
     private final SourceWriter w = new SourceWriter();
     private final Customizations customizations;
@@ -22,21 +25,21 @@ final class RecordWriter {
         RecordWriter writer = new RecordWriter(customizations);
         String packageName = Names.javaPackage(message.getFile());
         if (!packageName.isEmpty()) writer.w.line("package " + packageName + ";").line("");
-        writer.w.line("import javax.annotation.processing.Generated;");
-        writer.w.line("");
         writer.record(message, true);
         return writer.w.toString();
     }
 
     /** Inside the record, its own nested types are in scope, so they need no qualifier at all. */
     private String type(Field field, Descriptor message) {
-        return field.type().replace(Names.javaName(message, customizations) + ".", "");
+        return field.type().replaceAll(
+            "(?<![\\w.])" + java.util.regex.Pattern.quote(Names.javaName(message, customizations) + "."), ""
+        );
     }
 
     private void record(Descriptor message, boolean topLevel) {
         List<Field> fields = TypeMapper.fields(message, customizations);
         w.line("/** Generated from {@code " + message.getFullName() + "}. */");
-        if (topLevel) w.line("@Generated(\"" + Generator.NAME + "\")");
+        if (topLevel) w.line("@javax.annotation.processing.Generated(\"" + Generator.NAME + "\")");
         for (String annotation : customizations.annotationsFor(message)) w.line("@" + annotation);
         String declaration = "public record " + Names.recordName(message, customizations) + "(";
         List<String> interfaces = customizations.interfacesFor(message);
@@ -57,6 +60,11 @@ final class RecordWriter {
         }
         compactConstructor(message, fields);
         for (Field field : fields) {
+            if (field instanceof Field.Singular s && s.value().isByteBuffer()) {
+                byteBufferAccessor(s.name(), s.descriptor().toProto().getProto3Optional());
+            }
+        }
+        for (Field field : fields) {
             if (field instanceof Field.Oneof oneof) oneof(oneof);
         }
         for (EnumDescriptor nested : message.getEnumTypes()) {
@@ -73,9 +81,9 @@ final class RecordWriter {
 
     /**
      * Rejects null for every singular field the schema did not mark {@code optional}, so a record that would be an
-     * invalid message cannot be built, and normalises absent collections to empty ones, so a component of a list
-     * or map type is never null. A primitive cannot be null; a field with presence but no {@code optional} keyword
-     * is a message field, and is required like any other.
+     * invalid message cannot be built, and passes collections and buffers through {@code ImmutableFields}, so that
+     * nothing outside the record can change it; a null collection becomes an empty one. A primitive cannot be null;
+     * a field with presence but no {@code optional} keyword is a message field, and is required like any other.
      */
     private void compactConstructor(Descriptor message, List<Field> fields) {
         List<Field.Singular> required = fields.stream()
@@ -84,20 +92,31 @@ final class RecordWriter {
             .filter(field -> !field.descriptor().toProto().getProto3Optional())
             .filter(field -> field.presence() || field.value().type().equals(field.value().boxedType()))
             .toList();
-        List<Field> collections = fields.stream()
-            .filter(field -> field instanceof Field.Repeated || field instanceof Field.MapField)
-            .toList();
-        if (required.isEmpty() && collections.isEmpty()) return;
+        List<String> copies = new ArrayList<>();
+        for (Field field : fields) {
+            String method = null;
+            if (field instanceof Field.Singular s && s.value().isByteBuffer()) method = "byteBuffer";
+            else if (field instanceof Field.Repeated r) method = r.element().isByteBuffer() ? "byteBufferList" : "list";
+            else if (field instanceof Field.MapField m) method = m.value().isByteBuffer() ? "byteBufferMap" : "map";
+            if (method != null) copies.add(field.name() + " = " + IMMUTABLE + method + "(" + field.name() + ");");
+        }
+        if (required.isEmpty() && copies.isEmpty()) return;
         w.line("");
         w.open("public " + Names.recordName(message, customizations) + " {");
         for (Field.Singular field : required) {
             w.line("java.util.Objects.requireNonNull(" + field.name() + ", \"" + field.descriptor().getFullName()
                 + " is not optional\");");
         }
-        for (Field field : collections) {
-            String empty = field instanceof Field.Repeated ? "java.util.List.of()" : "java.util.Map.of()";
-            w.line("if (" + field.name() + " == null) " + field.name() + " = " + empty + ";");
-        }
+        copies.forEach(w::line);
+        w.close();
+    }
+
+    /** A buffer's position moves as it is read, so each caller gets a buffer of its own over the same bytes. */
+    private void byteBufferAccessor(String name, boolean nullable) {
+        w.line("");
+        w.line("@java.lang.Override");
+        w.open("public java.nio.ByteBuffer " + name + "() {");
+        w.line("return " + (nullable ? name + " == null ? null : " : "") + name + ".duplicate();");
         w.close();
     }
 
@@ -113,8 +132,18 @@ final class RecordWriter {
             Field.Oneof.Case member = oneof.cases().get(i);
             if (i > 0) w.line("");
             w.line("/** Generated from {@code " + member.descriptor().getName() + "}. */");
-            w.line("record " + simpleName(member.type()) + "(" + member.value().type() + " value) implements "
-                + simpleName(oneof.type()) + " {}");
+            String declaration = "record " + simpleName(member.type()) + "(" + member.value().type()
+                + " value) implements " + simpleName(oneof.type()) + " {";
+            if (member.value().isByteBuffer()) {
+                w.open(declaration);
+                w.open("public " + simpleName(member.type()) + " {");
+                w.line("value = " + IMMUTABLE + "byteBuffer(value);");
+                w.close();
+                byteBufferAccessor("value", true);
+                w.close();
+            } else {
+                w.line(declaration + "}");
+            }
         }
         w.close();
     }

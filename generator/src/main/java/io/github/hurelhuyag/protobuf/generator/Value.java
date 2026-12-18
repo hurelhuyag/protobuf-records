@@ -41,6 +41,11 @@ interface Value {
         throw new UnsupportedOperationException("not packable");
     }
 
+    /** Whether the record holds a {@code ByteBuffer}, whose content and position both need protecting. */
+    default boolean isByteBuffer() {
+        return boxedType().equals("java.nio.ByteBuffer");
+    }
+
     /** The value as it is read and written; for a converted value, the wire-side value underneath it. */
     default Value wire() {
         return this;

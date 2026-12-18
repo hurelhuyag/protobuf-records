@@ -21,6 +21,14 @@ public final class Wire {
         return ByteBuffer.wrap(in.readByteArray()).asReadOnlyBuffer();
     }
 
+    /**
+     * Reads a {@code bytes} value as a view of the input where the input allows it. Only for a value that goes
+     * straight to a generated constructor, which copies it: one copy in all instead of two.
+     */
+    public static ByteBuffer viewByteBuffer(CodedInputStream in) throws IOException {
+        return in.readByteBuffer();
+    }
+
     /** Writes the buffer's remaining bytes (position to limit) as a {@code bytes} field; the buffer is not moved. */
     public static void writeByteBuffer(CodedOutputStream out, int fieldNumber, ByteBuffer value) throws IOException {
         out.writeTag(fieldNumber, WireFormat.WIRETYPE_LENGTH_DELIMITED);

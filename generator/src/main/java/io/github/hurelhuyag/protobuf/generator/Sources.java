@@ -1,44 +1,92 @@
 package io.github.hurelhuyag.protobuf.generator;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Post-processing that makes generated sources read like hand-written ones: types from the file's own package
- * lose their prefix, the handful of JDK types the generator uses get imported, and string literals are left
- * exactly as written.
+ * Post-processing that makes generated sources read like hand-written ones. The writers name every type by its
+ * qualified name; here each is shortened where the short name can mean nothing else, and left alone where it could:
+ * the schema and the build are free to call a type {@code List}, {@code Duration} or {@code String}. String literals
+ * and comments are left exactly as written.
  */
 final class Sources {
 
-    /** JDK types the generator names; each becomes an import when it is used. */
-    private static final Map<String, String> IMPORTABLE = new LinkedHashMap<>(Map.of(
-        "java.util.List", "List",
-        "java.util.Map", "Map",
-        "java.util.ArrayList", "ArrayList",
-        "java.util.LinkedHashMap", "LinkedHashMap",
-        "java.util.Objects", "Objects",
-        "java.nio.ByteBuffer", "ByteBuffer",
-        "java.time.Instant", "Instant",
-        "java.time.Duration", "Duration"
-    ));
+    /** Types the generated code uses of its own accord; each becomes an import when it is used. */
+    private static final List<String> COMMON = List.of(
+        "java.util.List", "java.util.Map", "java.util.ArrayList", "java.util.LinkedHashMap", "java.util.Objects",
+        "java.nio.ByteBuffer", "java.time.Instant", "java.time.Duration", "javax.annotation.processing.Generated",
+        "io.github.hurelhuyag.protobuf.internal.ImmutableFields"
+    );
+
+    /** What every codec imports and names without its package, so that no other type may be called that there. */
+    private static final Set<String> CODEC_IMPORTS = Set.of(
+        "CodedInputStream", "CodedOutputStream", "EmbeddedSizes", "TwoPassCodec", "WellKnownCodecs", "Wire",
+        "IOException"
+    );
+
+    /** A name of two segments or more, taken whole: {@code com.acme.Token} is no part of {@code com.acme.Tokens}. */
+    private static final Pattern QUALIFIED = Pattern.compile(
+        "(?<![\\p{javaJavaIdentifierPart}.])\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*"
+            + "(?:\\.\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)+"
+    );
+
+    /**
+     * The names that decide what may be shortened in the sources of one schema file.
+     *
+     * @param ownPackage the package the file's types are generated into
+     * @param nested     simple names declared inside the file's types, which hide any other type of that name there
+     * @param importable qualified names to import when they are used, by simple name
+     * @param taken      simple names that mean a type of the package or a nested one, and so cannot mean another
+     */
+    record Scope(String ownPackage, Set<String> nested, Map<String, String> importable, Set<String> taken) {
+
+        /**
+         * @param topLevel   simple names of everything generated into the package, from any file
+         * @param introduced qualified names of the types the build brought in
+         */
+        static Scope of(String ownPackage, Set<String> topLevel, Set<String> nested, Set<String> introduced) {
+            Set<String> taken = new HashSet<>(topLevel);
+            taken.addAll(nested);
+            for (String type : introduced) {
+                if (packageOf(type).equals(ownPackage)) taken.add(simpleName(type));
+            }
+            Map<String, String> importable = new HashMap<>();
+            for (String type : COMMON) {
+                if (!taken.contains(simpleName(type))) importable.put(simpleName(type), type);
+            }
+            Set<String> ambiguous = new HashSet<>(CODEC_IMPORTS);
+            Map<String, String> wanted = new HashMap<>();
+            for (String type : introduced) {
+                if (packageOf(type).equals(ownPackage) || packageOf(type).equals("java.lang")) continue;
+                String other = wanted.putIfAbsent(simpleName(type), type);
+                if (other != null && !other.equals(type)) ambiguous.add(simpleName(type));
+            }
+            wanted.forEach((simpleName, type) -> {
+                if (!taken.contains(simpleName) && !ambiguous.contains(simpleName)) {
+                    importable.putIfAbsent(simpleName, type);
+                }
+            });
+            return new Scope(ownPackage, nested, importable, taken);
+        }
+    }
 
     private Sources() {
     }
 
-    static String simplify(String source, String ownPackage) {
-        return simplify(source, ownPackage, Map.of());
+    /** The qualified names in a type as the build wrote it, type arguments included. */
+    static List<String> typeNames(String type) {
+        return QUALIFIED.matcher(type).results().map(MatchResult::group).toList();
     }
 
-    /**
-     * @param extra qualified types a converter brought in, keyed by qualified name; only those whose simple name
-     *              cannot collide with a type of this file are passed in
-     */
-    static String simplify(String source, String ownPackage, Map<String, String> extra) {
-        Map<String, String> importable = new LinkedHashMap<>(IMPORTABLE);
-        importable.putAll(extra);
+    static String simplify(String source, Scope scope) {
         TreeSet<String> imports = new TreeSet<>();
         List<String> lines = new ArrayList<>(List.of(source.split("\n", -1)));
         for (int i = 0; i < lines.size(); i++) {
@@ -46,15 +94,13 @@ final class Sources {
             String trimmed = line.stripLeading();
             boolean comment = trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*");
             if (comment || line.startsWith("import ") || line.startsWith("package ")) continue;
-            lines.set(i, rewrite(line, ownPackage, imports, importable));
+            lines.set(i, rewrite(line, scope, imports));
         }
         return withImports(lines, imports);
     }
 
     /** Rewrites the parts of a line that are not inside a string literal. */
-    private static String rewrite(
-        String line, String ownPackage, TreeSet<String> imports, Map<String, String> importable
-    ) {
+    private static String rewrite(String line, Scope scope, TreeSet<String> imports) {
         StringBuilder out = new StringBuilder(line.length());
         StringBuilder code = new StringBuilder();
         boolean inString = false;
@@ -68,33 +114,64 @@ final class Sources {
                     inString = false;
                 }
             } else if (c == '"') {
-                out.append(shorten(code.toString(), ownPackage, imports, importable));
+                out.append(shorten(code.toString(), scope, imports));
                 code.setLength(0);
                 out.append(c);
                 inString = true;
             } else if (c == '/' && i + 1 < line.length() && line.charAt(i + 1) == '/') {
                 // a trailing comment holds proto names; leave it exactly as written
-                out.append(shorten(code.toString(), ownPackage, imports, importable)).append(line.substring(i));
+                out.append(shorten(code.toString(), scope, imports)).append(line.substring(i));
                 return out.toString();
             } else {
                 code.append(c);
             }
         }
-        return out.append(shorten(code.toString(), ownPackage, imports, importable)).toString();
+        return out.append(shorten(code.toString(), scope, imports)).toString();
     }
 
-    private static String shorten(
-        String code, String ownPackage, TreeSet<String> imports, Map<String, String> importable
-    ) {
-        String result = code;
-        for (Map.Entry<String, String> candidate : importable.entrySet()) {
-            if (result.contains(candidate.getKey())) {
-                result = result.replace(candidate.getKey(), candidate.getValue());
-                imports.add(candidate.getKey());
+    private static String shorten(String code, Scope scope, TreeSet<String> imports) {
+        return QUALIFIED.matcher(code).replaceAll(match -> Matcher.quoteReplacement(
+            shortName(match.group(), scope, imports)
+        ));
+    }
+
+    /** The shortest way to write a qualified name, which may go on past the type: {@code java.util.List.of}. */
+    private static String shortName(String name, Scope scope, TreeSet<String> imports) {
+        for (int end = name.length(); end > 0; end = name.lastIndexOf('.', end - 1)) {
+            String type = name.substring(0, end);
+            if (type.equals(scope.importable().get(simpleName(type)))) {
+                imports.add(type);
+                return simpleName(type) + name.substring(end);
             }
         }
-        result = result.replace("java.lang.", "");
-        return ownPackage.isEmpty() ? result : result.replace(ownPackage + ".", "");
+        String withoutLang = withoutPackage(name, "java.lang");
+        if (withoutLang != null) {
+            String first = firstSegment(withoutLang);
+            return scope.taken().contains(first) || scope.importable().containsKey(first) ? name : withoutLang;
+        }
+        String withoutOwn = withoutPackage(name, scope.ownPackage());
+        if (withoutOwn == null) return name;
+        String first = firstSegment(withoutOwn);
+        return scope.nested().contains(first) || CODEC_IMPORTS.contains(first) ? name : withoutOwn;
+    }
+
+    /** The name without its package, or null when it is in another one; a lower-case segment is a subpackage. */
+    private static String withoutPackage(String name, String packageName) {
+        if (packageName.isEmpty() || !name.startsWith(packageName + ".")) return null;
+        String rest = name.substring(packageName.length() + 1);
+        return Character.isUpperCase(rest.charAt(0)) ? rest : null;
+    }
+
+    private static String firstSegment(String name) {
+        return name.contains(".") ? name.substring(0, name.indexOf('.')) : name;
+    }
+
+    private static String simpleName(String qualifiedName) {
+        return qualifiedName.substring(qualifiedName.lastIndexOf('.') + 1);
+    }
+
+    private static String packageOf(String qualifiedName) {
+        return qualifiedName.contains(".") ? qualifiedName.substring(0, qualifiedName.lastIndexOf('.')) : "";
     }
 
     /** Merges the collected imports into the file's existing import block and sorts it. */
@@ -119,6 +196,7 @@ final class Sources {
             result.addAll(lines.subList(0, packageLine + 1));
             if (packageLine >= 0) result.add("");
             result.addAll(importLines);
+            if (packageLine < 0) result.add("");
             result.addAll(lines.subList(packageLine + 1, lines.size()));
         } else {
             result.addAll(lines.subList(0, first));

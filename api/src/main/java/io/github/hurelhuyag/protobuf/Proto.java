@@ -68,6 +68,7 @@ public final class Proto {
     }
 
     private static <T> T decode(CodedInputStream input, Class<T> type) throws IOException {
+        input.enableAliasing(true); // for Wire.viewByteBuffer, the only read it affects
         T value = codec(type).decode(input);
         input.checkLastTagWas(0);
         return value;
