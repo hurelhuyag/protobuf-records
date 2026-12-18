@@ -34,16 +34,16 @@ public final class DeclarativeProtobufPlugin implements Plugin<Project> {
         }
         String version = versions.getProperty("version");
         DeclarativeProtobufExtension extension = project.getExtensions()
-            .create("declarativeProtobuf", DeclarativeProtobufExtension.class);
+            .create("proto", DeclarativeProtobufExtension.class);
         // declared here, defaulting to the generator of the plugin's own version; resolved through the classpath
         Provider<DependencyScopeConfiguration> generatorDependencies = project.getConfigurations().dependencyScope(
-            "declarativeProtobufGenerator",
+            "protoGenerator",
             configuration -> configuration.defaultDependencies(dependencies -> dependencies.add(
                 project.getDependencies().create("io.github.hurelhuyag:declarative-protobuf-generator:" + version)
             ))
         );
         Provider<ResolvableConfiguration> generator = project.getConfigurations().resolvable(
-            "declarativeProtobufGeneratorClasspath",
+            "protoGeneratorClasspath",
             configuration -> configuration.extendsFrom(generatorDependencies.get())
         );
 

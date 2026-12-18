@@ -49,7 +49,7 @@ class DeclarativeProtobufPluginTest {
                 useJUnitPlatform()
             }
 
-            declarativeProtobuf {
+            proto {
                 implement("shop.Order", "shop.Identified")
                 annotate("*", "shop.WireRecord")
                 convert("shop.Uuid", "java.util.UUID", "shop.UuidConverter")
@@ -102,7 +102,7 @@ class DeclarativeProtobufPluginTest {
         write(project.resolve("src/test/java/shop/OrderTest.java"), """
             package shop;
 
-            import io.github.hurelhuyag.protobuf.JavaProtobuf;
+            import io.github.hurelhuyag.protobuf.Proto;
             import java.time.Instant;
             import java.util.List;
             import java.util.UUID;
@@ -115,7 +115,7 @@ class DeclarativeProtobufPluginTest {
                 @Test
                 void roundTrips() throws Exception {
                     Order order = new Order(new UUID(1, 2), "ann", Instant.EPOCH, List.of("gift"), 10);
-                    assertEquals(order, JavaProtobuf.decode(JavaProtobuf.encode(order), Order.class));
+                    assertEquals(order, Proto.decode(Proto.encode(order), Order.class));
                     Identified identified = order;
                     assertEquals(new UUID(1, 2), identified.id());
                     assertTrue(Order.class.isAnnotationPresent(WireRecord.class));
@@ -161,7 +161,7 @@ class DeclarativeProtobufPluginTest {
                 mavenCentral()
             }
 
-            declarativeProtobuf {
+            proto {
                 implement("typo.Pointt", "java.io.Serializable")
             }
             """);

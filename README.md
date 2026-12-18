@@ -57,10 +57,10 @@ public record Order(
 and you use it through JDK types only:
 
 ```java
-byte[] bytes = JavaProtobuf.encode(order);
-Order back = JavaProtobuf.decode(bytes, Order.class);
-JavaProtobuf.encode(outputStream, order);
-Order fromStream = JavaProtobuf.decode(inputStream, Order.class);
+byte[] bytes = Proto.encode(order);
+Order back = Proto.decode(bytes, Order.class);
+Proto.encode(outputStream, order);
+Order fromStream = Proto.decode(inputStream, Order.class);
 ```
 
 ## The type mapping is automatic
@@ -210,13 +210,28 @@ plugins {
     id("io.github.hurelhuyag.declarative-protobuf") version "0.1.0-SNAPSHOT"
 }
 
-declarativeProtobuf {
-    javaPackage = "com.acme.wire"                           // optional: --package
-    implement("example.orders.Order", "com.acme.Identified") // --implements
-    annotate("*", "com.acme.WireRecord")                     // --annotate
-    convert("example.orders.Uuid", "java.util.UUID", "com.acme.UuidConverter") // --convert
+proto {
+    // --package: the Java package of everything generated; leave it out to keep each file's java_package
+    javaPackage = "com.acme.wire"
+
+    // --convert: convert(<message or field>, <java type>, <converter>)
+    convert("example.orders.Uuid", "java.util.UUID", "com.acme.UuidConverter")                      // a message
+    convert("example.orders.Order.created_millis", "java.time.Instant", "com.acme.MillisConverter") // a field
+
+    // --implements: implement(<message pattern>, <interface>)
+    implement("example.orders.Order", "com.acme.Keyed<java.util.UUID>") // one message; the interface may be generic
+    implement("example.orders.*", "java.io.Serializable")               // everything in a package or a message
+
+    // --annotate: annotate(<message pattern>, <annotation>), with the same patterns
+    annotate("*", "com.acme.WireRecord")                                // every generated record
 }
 ```
+
+Every line is optional, and `convert`, `implement` and `annotate` can be repeated. Converting a message converts every
+field of that type, and works for nested messages and well-known types (`google.protobuf.Timestamp`) too. Converting a
+field works for any field but a map — scalar, enum, message, `oneof` member, or `repeated`, where the Java type is the
+element's — and wins over its message type's conversion. See [Custom Java types](#custom-java-types) for what a
+converter receives, and [Interfaces and annotations](#interfaces-and-annotations-from-the-build) for the patterns.
 
 `.proto` files go in `src/<sourceSet>/proto`. The plugin applies `com.google.protobuf` and has protoc write only a
 descriptor set (protoc's own Java classes would collide with the records by name), runs the generator on it as
@@ -252,7 +267,7 @@ pluginManagement {
 
 ## Runtime dependency: protobuf-javalite
 
-The generated codecs and the `JavaProtobuf` facade use only `CodedInputStream`, `CodedOutputStream` and
+The generated codecs and the `Proto` facade use only `CodedInputStream`, `CodedOutputStream` and
 `WireFormat`, all of which `protobuf-javalite` provides (1.0 MB instead of 1.8 MB). Full `protobuf-java` is needed
 only by the generator, which runs at build time. Nothing in your source or on your runtime classpath mentions
 `com.google.protobuf`; `example`'s `RuntimeFootprintTest` proves it with `jdeps` on every build.
@@ -276,34 +291,71 @@ the api dependency — the two must not share a classpath.
 
 ## Performance
 
-`benchmark/` encodes and decodes the same `bench.Order` through the generated records and through
-protoc-generated protobuf-java messages, from one schema compiled both ways.
+`benchmark/` takes the same `bench.Order` to bytes and back three ways, from one schema and with identical bytes:
 
-```
-mvn -pl benchmark package -DskipTests
-java -jar benchmark/target/benchmarks.jar -prof gc
-```
+- **generated records** — `Proto.encode` / `Proto.decode`;
+- **protobuf-java** — protoc's own classes, used directly: builders and `toByteArray()`, `Order.parseFrom`;
+- **reflective mapper** — the application has its own records, and a generic mapper copies them to and from protoc's
+  classes by field name.
 
-JDK 25, protobuf-java 4.35.1, i7-1355U laptop, 2 forks × 10 iterations; ns/op and allocated bytes/op:
-
-| | small (111 B) | | large (775 B) | |
+| ns/op, allocated bytes/op | small (111 B) | | large (775 B) | |
 |---|---|---|---|---|
-| **decode** — generated records | **266 ns** | **776 B** | **1 632 ns** | **5 840 B** |
-| decode — `Order.parseFrom` | 285 ns | 1 128 B | 2 117 ns | 8 072 B |
-| **encode** — generated records (size pass + write) | **189 ns** | **496 B** | **1 802 ns** | **2 688 B** |
-| encode — build a message + `toByteArray()` | 325 ns | 1 016 B | 3 121 ns | 9 144 B |
-| encode — `toByteArray()` again on the same message (memoized size) | 115 ns | 448 B | 1 298 ns | 2 444 B |
-| build the value — record constructors | 28 ns | 392 B | 366 ns | 4 000 B |
-| build the value — protobuf builders | 70 ns | 496 B | 980 ns | 6 528 B |
+| **write** — generated records | **447 ns** | **907 B** | **4 051 ns** | **6 712 B** |
+| write — protobuf-java | 634 ns | 1 080 B | 6 120 ns | 9 245 B |
+| write — reflective mapper | 10 740 ns | 10 984 B | 57 793 ns | 69 323 B |
+| **read** — generated records | **442 ns** | **776 B** | **3 208 ns** | **5 840 B** |
+| read — protobuf-java | 582 ns | 1 128 B | 4 293 ns | 7 877 B |
+| read — reflective mapper | 6 072 ns | 9 248 B | 32 327 ns | 48 448 B |
 
-Read the encode rows together with the build rows: producing an event costs 28 + 189 ns with records against
-325 ns with builders on the small payload, and 366 + 1 802 against 3 121 on the large one.
+Write is building the value and encoding it; read is decoding into an object. Generated records take 29–34% less time
+than protobuf-java to write and 24–25% less to read: fields land in locals and one constructor call, with no builder,
+no unknown-field set and no memoized-hash slots, and a scratch table sizes each embedded message exactly once.
 
-Decoding into records is faster and allocates less: fields land in locals and one constructor call, with no
-builder, no unknown-field set and no memoized-hash slots. Encoding a freshly built value wins for the same
-reason, plus a scratch table that sizes each embedded message exactly once. Re-serialising the *same* message
-object is where protobuf-java wins: its `memoizedSize` field skips the size pass, and a record has nowhere to
-keep one.
+The reflective mapper is the one in `benchmark/`, which looks methods up on every call. One that caches them would be
+faster, but would still build every protobuf-java message on the way.
+
+protobuf-java wins one case: encoding the *same* message object again (249 ns against 353 small, 2 258 against 3 008
+large), because it remembers the size it computed the first time. Keep the `byte[]` if you send one value repeatedly.
+
+Measured with JDK 25 and protobuf-java 4.35.1 on an i7-1355U laptop running on battery, with the full run below pinned
+to the performance cores. Compare the rows with each other, not with numbers from another machine.
+
+### Running it yourself
+
+You need JDK 17 or newer and Maven; the build downloads protoc. From the root of the repository:
+
+```sh
+mvn -pl benchmark -am package -DskipTests
+```
+
+A quick look, about half a minute, good enough to see that it works:
+
+```sh
+java -jar benchmark/target/benchmarks.jar code_ -p size=small -f 1 -wi 3 -w 500ms -i 3 -r 500ms
+```
+
+The full run behind the table, about four minutes:
+
+```sh
+java -jar benchmark/target/benchmarks.jar code_ -f 3 -wi 4 -w 500ms -i 5 -r 500ms -prof gc
+```
+
+`code_` is a pattern that picks the encode and decode benchmarks; use `decode_` for the reads alone, or leave it out to
+include building the value without encoding it. `-f` is the number of fresh JVMs, and `-prof gc` adds the allocation
+columns.
+
+| In the output | In the table |
+|---|---|
+| `buildAndEncode_*` | write |
+| `decode_*` | read |
+| `*_declarative` / `*_protobufJava` / `*_reflectiveMapper` | generated records / protobuf-java / reflective mapper |
+| `encode_declarative`, `encode_protobufJava_memoized` | encoding the same object again |
+| `Score`, `Error` | average ns per operation and its margin; lower is better |
+| `gc.alloc.rate.norm` | allocated bytes per operation |
+
+For numbers worth quoting, plug a laptop in and leave the machine alone while it runs. If the margins of two rows
+overlap, raise `-f` before concluding anything. On a CPU with fast and slow cores, pin the run to the fast ones, for
+example `taskset -c 0-3 java -jar ...` on Linux; `lscpu -e` lists each core's maximum speed.
 
 ## proto3 coverage
 

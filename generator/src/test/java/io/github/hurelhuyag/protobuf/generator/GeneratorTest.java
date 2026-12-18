@@ -360,13 +360,13 @@ class GeneratorTest {
             """);
         Files.writeString(sourceDirectory.resolve("demo/NestedDriver.java"), """
             package demo;
-            import io.github.hurelhuyag.protobuf.JavaProtobuf;
+            import io.github.hurelhuyag.protobuf.Proto;
             public final class NestedDriver {
                 public static byte[] encode() {
-                    return JavaProtobuf.encode(new LineConverter().toWire(new Line(new Xy(1, 2), new Xy(3, 4))));
+                    return Proto.encode(new LineConverter().toWire(new Line(new Xy(1, 2), new Xy(3, 4))));
                 }
                 public static String decode(byte[] bytes) throws Exception {
-                    return new LineConverter().fromWire(JavaProtobuf.decode(bytes, ProtoSegment.class)).toString();
+                    return new LineConverter().fromWire(Proto.decode(bytes, ProtoSegment.class)).toString();
                 }
             }
             """);

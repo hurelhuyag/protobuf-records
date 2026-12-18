@@ -4,9 +4,9 @@ import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 
 /**
- * The {@code declarativeProtobuf} block: the generator's command-line options, for every source set.
+ * The {@code proto} block: the generator's command-line options, for every source set.
  * <pre>
- * declarativeProtobuf {
+ * proto {
  *     javaPackage = "com.acme.wire"
  *     implement("example.orders.Order", "com.acme.Identified")
  *     annotate("*", "com.acme.WireRecord")

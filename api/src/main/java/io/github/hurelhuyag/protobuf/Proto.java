@@ -19,7 +19,7 @@ import java.nio.ByteBuffer;
  * The codec for {@code com.acme.Order} is the generated class {@code com.acme.OrderProtoCodec}; for a nested
  * record {@code com.acme.Outer.Inner} it is {@code com.acme.Outer_InnerProtoCodec}. Lookups are cached per class.
  */
-public final class JavaProtobuf {
+public final class Proto {
 
     private static final ClassValue<ProtoCodec<?>> CODECS = new ClassValue<>() {
         @Override
@@ -41,7 +41,7 @@ public final class JavaProtobuf {
         }
     };
 
-    private JavaProtobuf() {
+    private Proto() {
     }
 
     /** Name of the codec class generated for a record type. */

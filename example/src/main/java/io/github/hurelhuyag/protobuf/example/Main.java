@@ -1,6 +1,6 @@
 package io.github.hurelhuyag.protobuf.example;
 
-import io.github.hurelhuyag.protobuf.JavaProtobuf;
+import io.github.hurelhuyag.protobuf.Proto;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -18,10 +18,10 @@ public final class Main {
     public static void main(String[] args) throws IOException {
         Order order = sample();
 
-        byte[] bytes = JavaProtobuf.encode(order);
+        byte[] bytes = Proto.encode(order);
         System.out.println(bytes.length + " bytes: " + HexFormat.of().formatHex(bytes, 0, 24) + "...");
 
-        Order back = JavaProtobuf.decode(bytes, Order.class);
+        Order back = Proto.decode(bytes, Order.class);
         System.out.println("round trip equal: " + back.equals(order));
 
         // the oneof is a sealed interface, so the compiler knows the cases are exhaustive

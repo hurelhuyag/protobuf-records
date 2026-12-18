@@ -1,6 +1,6 @@
 package io.github.hurelhuyag.protobuf.example;
 
-import io.github.hurelhuyag.protobuf.JavaProtobuf;
+import io.github.hurelhuyag.protobuf.Proto;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -21,14 +21,14 @@ class ExampleTest {
     @Test
     void roundTrip() throws IOException {
         Order order = Main.sample();
-        assertEquals(order, JavaProtobuf.decode(JavaProtobuf.encode(order), Order.class));
+        assertEquals(order, Proto.decode(Proto.encode(order), Order.class));
     }
 
     @Test
     void streams() throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        JavaProtobuf.encode(out, Main.sample());
-        assertEquals(Main.sample(), JavaProtobuf.decode(new ByteArrayInputStream(out.toByteArray()), Order.class));
+        Proto.encode(out, Main.sample());
+        assertEquals(Main.sample(), Proto.decode(new ByteArrayInputStream(out.toByteArray()), Order.class));
     }
 
     /** Absent fields come back as null (optional) or empty (collections), never as a surprise. */
@@ -37,7 +37,7 @@ class ExampleTest {
         Order minimal = new Order(
             new UUID(0, 0), "", Status.STATUS_UNSPECIFIED, Instant.EPOCH, null, null, null, null, null
         );
-        Order decoded = JavaProtobuf.decode(JavaProtobuf.encode(minimal), Order.class);
+        Order decoded = Proto.decode(Proto.encode(minimal), Order.class);
         assertEquals(minimal, decoded);
         assertNull(decoded.shipping());
         assertNull(decoded.discountPercent());
@@ -60,7 +60,7 @@ class ExampleTest {
     /** Bytes missing a required message field do not decode into a record that breaks its own schema. */
     @Test
     void requiredFieldMissingOnTheWire() {
-        NullPointerException e = assertThrows(NullPointerException.class, () -> JavaProtobuf.decode(
+        NullPointerException e = assertThrows(NullPointerException.class, () -> Proto.decode(
             new byte[0], Order.class
         ));
         assertEquals("example.orders.Order.id is not optional", e.getMessage());
@@ -73,7 +73,7 @@ class ExampleTest {
             new UUID(0, 7), "bob", Status.NEW, Instant.EPOCH, null, List.of(), Map.of(), null,
             new Order.Payment.InvoiceRef("INV-7")
         );
-        Order decoded = JavaProtobuf.decode(JavaProtobuf.encode(invoice), Order.class);
+        Order decoded = Proto.decode(Proto.encode(invoice), Order.class);
         assertEquals("invoice INV-7", Main.describe(decoded.payment()));
         assertTrue(decoded.payment() instanceof Order.Payment.InvoiceRef);
         assertEquals("nothing yet", Main.describe(null));
@@ -94,8 +94,8 @@ class ExampleTest {
     @Test
     void unknownEnumValue() throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        JavaProtobuf.encode(bytes, Main.sample());
+        Proto.encode(bytes, Main.sample());
         bytes.write(new byte[]{(byte) 0x18, (byte) 0x63}); // field 3 (status), varint 99: the last value wins
-        assertEquals(Status.UNRECOGNIZED, JavaProtobuf.decode(bytes.toByteArray(), Order.class).status());
+        assertEquals(Status.UNRECOGNIZED, Proto.decode(bytes.toByteArray(), Order.class).status());
     }
 }

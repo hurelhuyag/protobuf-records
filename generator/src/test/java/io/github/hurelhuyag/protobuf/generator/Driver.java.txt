@@ -1,6 +1,6 @@
 package demo;
 
-import io.github.hurelhuyag.protobuf.JavaProtobuf;
+import io.github.hurelhuyag.protobuf.Proto;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -50,15 +50,15 @@ public final class Driver {
     }
 
     public static byte[] encodeSample() {
-        return JavaProtobuf.encode(sample());
+        return Proto.encode(sample());
     }
 
     public static boolean roundTrips() throws Exception {
-        return sample().equals(JavaProtobuf.decode(encodeSample(), Everything.class));
+        return sample().equals(Proto.decode(encodeSample(), Everything.class));
     }
 
     public static byte[] encodeEmpty() {
-        return JavaProtobuf.encode(of(null, Color.COLOR_UNSPECIFIED));
+        return Proto.encode(of(null, Color.COLOR_UNSPECIFIED));
     }
 
     public static byte[] encodeShape(String which) {
@@ -68,11 +68,11 @@ public final class Driver {
             case "center" -> new Everything.Shape.Center(new Point(0, 0));
             default -> null;
         };
-        return JavaProtobuf.encode(of(shape, Color.COLOR_UNSPECIFIED));
+        return Proto.encode(of(shape, Color.COLOR_UNSPECIFIED));
     }
 
     public static String describeShape(byte[] bytes) throws Exception {
-        Everything.Shape shape = JavaProtobuf.decode(bytes, Everything.class).shape();
+        Everything.Shape shape = Proto.decode(bytes, Everything.class).shape();
         if (shape instanceof Everything.Shape.Label label) return "label:" + label.value();
         else if (shape instanceof Everything.Shape.Radius radius) return "radius:" + radius.value();
         else if (shape instanceof Everything.Shape.Center center) return "center:" + center.value().x();
@@ -80,12 +80,12 @@ public final class Driver {
     }
 
     public static String colorName(byte[] bytes) throws Exception {
-        return JavaProtobuf.decode(bytes, Everything.class).color().name();
+        return Proto.decode(bytes, Everything.class).color().name();
     }
 
     public static String encodeUnrecognized() {
         try {
-            JavaProtobuf.encode(of(null, Color.UNRECOGNIZED));
+            Proto.encode(of(null, Color.UNRECOGNIZED));
             return "no exception";
         } catch (IllegalArgumentException e) {
             return e.getMessage();
@@ -100,7 +100,7 @@ public final class Driver {
             null, null, null, null, null, null,
             null, null, null, null, null, null, null, Instant.EPOCH, null
         );
-        return value.ints().isEmpty() && value.counts().isEmpty() && JavaProtobuf.encode(value).length == 0;
+        return value.ints().isEmpty() && value.counts().isEmpty() && Proto.encode(value).length == 0;
     }
 
     /** A null where the schema has no {@code optional} is refused, naming the field. */
@@ -121,7 +121,7 @@ public final class Driver {
     /** A required message field missing on the wire makes the decoded message invalid too. */
     public static String decodeEmptySegment() throws Exception {
         try {
-            JavaProtobuf.decode(new byte[0], Segment.class);
+            Proto.decode(new byte[0], Segment.class);
             return "no exception";
         } catch (NullPointerException e) {
             return e.getMessage();
@@ -130,12 +130,12 @@ public final class Driver {
 
     /** The schema said UUID; the record says UUID, and the wire still carries two fixed64s. */
     public static String describeUuids(byte[] bytes) throws Exception {
-        Everything value = JavaProtobuf.decode(bytes, Everything.class);
+        Everything value = Proto.decode(bytes, Everything.class);
         return value.requestId() + "|" + value.relatedIds() + "|" + value.createdMillis() + "|" + value.owners();
     }
 
     public static String describeInts(byte[] bytes) throws Exception {
-        return JavaProtobuf.decode(bytes, Everything.class).ints().toString();
+        return Proto.decode(bytes, Everything.class).ints().toString();
     }
 
     private Driver() {
