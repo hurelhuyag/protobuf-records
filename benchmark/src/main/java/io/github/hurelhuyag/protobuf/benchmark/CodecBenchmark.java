@@ -20,12 +20,12 @@ import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Encode/decode of the same {@code bench.Order} three ways: the generated record codec ("declarative"),
+ * Encode/decode of the same {@code bench.Order} three ways: the generated record codec ("records"),
  * protoc-generated protobuf-java messages used directly ("protobufJava"), and an application record carried to and
  * from those messages by reflection ("reflectiveMapper"). The README says how to run it and shows results.
  * <p>
  * The rows to compare are {@code buildAndEncode_*}, from loose values to bytes, and {@code decode_*}, from bytes to
- * an object. {@code encode_declarative} and {@code encode_protobufJava_memoized} encode one object over and over:
+ * an object. {@code encode_records} and {@code encode_protobufJava_memoized} encode one object over and over:
  * protobuf-java keeps the size it computed the first time and skips that pass, a record has nowhere to keep it.
  */
 @BenchmarkMode(Mode.AverageTime)
@@ -70,7 +70,7 @@ public class CodecBenchmark {
     }
 
     @Benchmark
-    public Order build_declarative() {
+    public Order build_records() {
         return Workload.record(lines, attributes, coupons);
     }
 
@@ -80,7 +80,7 @@ public class CodecBenchmark {
     }
 
     @Benchmark
-    public byte[] buildAndEncode_declarative() {
+    public byte[] buildAndEncode_records() {
         return Proto.encode(Workload.record(lines, attributes, coupons));
     }
 
@@ -97,7 +97,7 @@ public class CodecBenchmark {
     }
 
     @Benchmark
-    public byte[] encode_declarative() {
+    public byte[] encode_records() {
         return Proto.encode(record);
     }
 
@@ -107,7 +107,7 @@ public class CodecBenchmark {
     }
 
     @Benchmark
-    public Order decode_declarative() throws IOException {
+    public Order decode_records() throws IOException {
         return Proto.decode(bytes, Order.class);
     }
 

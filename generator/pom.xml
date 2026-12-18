@@ -5,12 +5,12 @@
 
     <parent>
         <groupId>io.github.hurelhuyag</groupId>
-        <artifactId>declarative-protobuf</artifactId>
+        <artifactId>protobuf-records</artifactId>
         <version>0.1.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>declarative-protobuf-generator</artifactId>
-    <name>declarative-protobuf-generator</name>
+    <artifactId>protobuf-records-generator</artifactId>
+    <name>protobuf-records-generator</name>
     <description>Generates Java records and their codecs from a protobuf descriptor set</description>
 
     <dependencies>
@@ -20,7 +20,7 @@
         </dependency>
         <dependency>
             <groupId>io.github.hurelhuyag</groupId>
-            <artifactId>declarative-protobuf-api</artifactId>
+            <artifactId>protobuf-records-api</artifactId>
             <scope>test</scope>
             <exclusions>
                 <exclusion>

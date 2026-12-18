@@ -1,11 +1,10 @@
-# declarative-protobuf — `generated-records` branch
+# protobuf-records
 
-[![CI](https://github.com/hurelhuyag/declarative-protobuf/actions/workflows/ci.yml/badge.svg)](https://github.com/hurelhuyag/declarative-protobuf/actions/workflows/ci.yml)
+[![CI](https://github.com/hurelhuyag/protobuf-records/actions/workflows/ci.yml/badge.svg)](https://github.com/hurelhuyag/protobuf-records/actions/workflows/ci.yml)
 
-This branch turns the project around: instead of you declaring records and the annotation processor checking them
-against the schema, **the `.proto` files are the only input** and the records are generated from them, together
-with their codecs. No annotations of our own — the only marker is `@Generated`, which has `SOURCE` retention and
-so does not even reach the class files.
+Protobuf messages as Java records. **The `.proto` files are the only input**: the records are generated from them,
+together with their codecs. No annotations of our own — the only marker is `@Generated`, which has `SOURCE` retention
+and so does not even reach the class files.
 
 ```proto
 message Order {
@@ -98,8 +97,7 @@ every other Java protobuf, rather than widening) and `bytes` (`ByteBuffer` rathe
 
 ## What the sealed-interface oneof buys
 
-This is the one thing the annotation-based branch could not do safely: there, the members were separate nullable
-components, so "exactly one" was a runtime check on encode. Here it is a type:
+If the members were separate nullable components, "at most one" would be a runtime check on encode. Here it is a type:
 
 ```java
 if (order.payment() instanceof Order.Payment.CardToken card) charge(card.value());
@@ -207,7 +205,7 @@ descriptor-set mode only, as is `--convert`; the protoc-plugin mode takes none o
 ```kotlin
 plugins {
     java
-    id("io.github.hurelhuyag.declarative-protobuf") version "0.1.0-SNAPSHOT"
+    id("io.github.hurelhuyag.protobuf-records") version "0.1.0-SNAPSHOT"
 }
 
 proto {
@@ -348,8 +346,8 @@ columns.
 |---|---|
 | `buildAndEncode_*` | write |
 | `decode_*` | read |
-| `*_declarative` / `*_protobufJava` / `*_reflectiveMapper` | generated records / protobuf-java / reflective mapper |
-| `encode_declarative`, `encode_protobufJava_memoized` | encoding the same object again |
+| `*_records` / `*_protobufJava` / `*_reflectiveMapper` | generated records / protobuf-java / reflective mapper |
+| `encode_records`, `encode_protobufJava_memoized` | encoding the same object again |
 | `Score`, `Error` | average ns per operation and its margin; lower is better |
 | `gc.alloc.rate.norm` | allocated bytes per operation |
 
@@ -367,20 +365,18 @@ Not supported: unknown-field preservation, `Any`, `Struct`/`Value`/`ListValue`, 
 one of those is a generation error naming it), services, extensions, proto2 `required`/groups, JSON and text
 format.
 
-## What this branch gives up
+## What it does not do
 
-Custom types come back through converters, but two things from the annotation branch do not: a record with only
-*some* of a message's fields (a projection), and a record whose component names or shape differ from the schema's.
-Here the records are generated from the schema, so a domain model that does not match it is the application's job
+Converters give you custom types, but two things are out of reach: a record with only *some* of a message's fields (a
+projection), and a record whose component names or shape differ from the schema's. The records are generated from the
+schema, so a domain model that does not match it is the application's job
 to map — the same trade protoc's Java output makes, except these are immutable records with JDK types, no
 builders, and about a tenth of the generated code.
-
-The `master` branch keeps the annotation-based approach.
 
 ## Releasing
 
 Push a tag `vX.Y.Z`. `.github/workflows/release.yml` sets that version, runs the full build with its tests, signs
-the artifacts and publishes the parent pom, `declarative-protobuf-api` and `declarative-protobuf-generator` to Maven
+the artifacts and publishes the parent pom, `protobuf-records-api` and `protobuf-records-generator` to Maven
 Central. It then creates a GitHub Release for the tag. `pom.xml` stays a `-SNAPSHOT` in git. The example and the
 benchmark are built and tested but not published. The Gradle plugin is not released by this workflow.
 

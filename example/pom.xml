@@ -5,14 +5,14 @@
 
     <parent>
         <groupId>io.github.hurelhuyag</groupId>
-        <artifactId>declarative-protobuf</artifactId>
+        <artifactId>protobuf-records</artifactId>
         <version>0.1.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>declarative-protobuf-example</artifactId>
-    <name>declarative-protobuf-example</name>
+    <artifactId>protobuf-records-example</artifactId>
+    <name>protobuf-records-example</name>
     <description>
-        How to use declarative-protobuf from a consumer project: .proto files in, records and codecs out, and the
+        How to use protobuf-records from a consumer project: .proto files in, records and codecs out, and the
         Maven wiring that runs protoc and the generator before javac.
     </description>
 
@@ -26,7 +26,7 @@
         <!-- the only runtime dependency: the facade and the wire helpers the generated codecs call -->
         <dependency>
             <groupId>io.github.hurelhuyag</groupId>
-            <artifactId>declarative-protobuf-api</artifactId>
+            <artifactId>protobuf-records-api</artifactId>
         </dependency>
 
         <dependency>
@@ -70,7 +70,7 @@
                 <dependencies>
                     <dependency>
                         <groupId>io.github.hurelhuyag</groupId>
-                        <artifactId>declarative-protobuf-generator</artifactId>
+                        <artifactId>protobuf-records-generator</artifactId>
                         <version>${project.version}</version>
                     </dependency>
                 </dependencies>

@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Builds real consumer projects with the plugin: protoc from Maven Central, the generator and api from
  * {@code ~/.m2} (run {@code mvn install} at the repository root first).
  */
-class DeclarativeProtobufPluginTest {
+class ProtobufRecordsPluginTest {
 
     private static void write(Path file, String content) throws IOException {
         Files.createDirectories(file.getParent());
@@ -31,7 +31,7 @@ class DeclarativeProtobufPluginTest {
         write(project.resolve("build.gradle.kts"), """
             plugins {
                 java
-                id("io.github.hurelhuyag.declarative-protobuf")
+                id("io.github.hurelhuyag.protobuf-records")
             }
 
             repositories {
@@ -153,7 +153,7 @@ class DeclarativeProtobufPluginTest {
         write(project.resolve("build.gradle.kts"), """
             plugins {
                 java
-                id("io.github.hurelhuyag.declarative-protobuf")
+                id("io.github.hurelhuyag.protobuf-records")
             }
 
             repositories {

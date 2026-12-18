@@ -6,13 +6,13 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>io.github.hurelhuyag</groupId>
-    <artifactId>declarative-protobuf</artifactId>
+    <artifactId>protobuf-records</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
-    <name>declarative-protobuf</name>
-    <description>Declarative protobuf codecs for Java records, generated at compile time from a descriptor set</description>
-    <url>https://github.com/hurelhuyag/declarative-protobuf</url>
+    <name>protobuf-records</name>
+    <description>Java records and their protobuf codecs, generated from .proto files</description>
+    <url>https://github.com/hurelhuyag/protobuf-records</url>
 
     <licenses>
         <license>
@@ -32,9 +32,9 @@
 
     <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false"
          child.scm.url.inherit.append.path="false">
-        <url>https://github.com/hurelhuyag/declarative-protobuf</url>
-        <connection>scm:git:https://github.com/hurelhuyag/declarative-protobuf.git</connection>
-        <developerConnection>scm:git:ssh://git@github.com/hurelhuyag/declarative-protobuf.git</developerConnection>
+        <url>https://github.com/hurelhuyag/protobuf-records</url>
+        <connection>scm:git:https://github.com/hurelhuyag/protobuf-records.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/hurelhuyag/protobuf-records.git</developerConnection>
     </scm>
 
     <modules>
@@ -55,7 +55,7 @@
         <dependencies>
             <dependency>
                 <groupId>io.github.hurelhuyag</groupId>
-                <artifactId>declarative-protobuf-api</artifactId>
+                <artifactId>protobuf-records-api</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -166,8 +166,8 @@
                             <autoPublish>true</autoPublish>
                             <!-- built and tested with the release, but nothing anyone depends on -->
                             <excludeArtifacts>
-                                <excludeArtifact>declarative-protobuf-example</excludeArtifact>
-                                <excludeArtifact>declarative-protobuf-benchmark</excludeArtifact>
+                                <excludeArtifact>protobuf-records-example</excludeArtifact>
+                                <excludeArtifact>protobuf-records-benchmark</excludeArtifact>
                             </excludeArtifacts>
                         </configuration>
                     </plugin>

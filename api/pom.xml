@@ -5,13 +5,13 @@
 
     <parent>
         <groupId>io.github.hurelhuyag</groupId>
-        <artifactId>declarative-protobuf</artifactId>
+        <artifactId>protobuf-records</artifactId>
         <version>0.1.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>declarative-protobuf-api</artifactId>
-    <name>declarative-protobuf-api</name>
-    <description>Annotations and runtime for declarative protobuf codecs</description>
+    <artifactId>protobuf-records-api</artifactId>
+    <name>protobuf-records-api</name>
+    <description>Runtime for the records and codecs protobuf-records generates</description>
 
     <dependencies>
         <dependency>

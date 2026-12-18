@@ -14,7 +14,7 @@ import org.gradle.api.provider.Property;
  * }
  * </pre>
  */
-public abstract class DeclarativeProtobufExtension {
+public abstract class ProtobufRecordsExtension {
 
     /** Java package for everything generated, replacing each file's {@code java_package}; unset keeps the schema's. */
     public abstract Property<String> getJavaPackage();

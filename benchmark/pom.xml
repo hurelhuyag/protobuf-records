@@ -5,12 +5,12 @@
 
     <parent>
         <groupId>io.github.hurelhuyag</groupId>
-        <artifactId>declarative-protobuf</artifactId>
+        <artifactId>protobuf-records</artifactId>
         <version>0.1.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>declarative-protobuf-benchmark</artifactId>
-    <name>declarative-protobuf-benchmark</name>
+    <artifactId>protobuf-records-benchmark</artifactId>
+    <name>protobuf-records-benchmark</name>
     <description>JMH benchmarks: generated record codecs vs protoc-generated protobuf-java messages, same schema</description>
 
     <properties>
@@ -24,7 +24,7 @@
         <!-- the protoc-generated comparison classes need full protobuf-java; drop the api's javalite to avoid duplicates -->
         <dependency>
             <groupId>io.github.hurelhuyag</groupId>
-            <artifactId>declarative-protobuf-api</artifactId>
+            <artifactId>protobuf-records-api</artifactId>
             <exclusions>
                 <exclusion>
                     <groupId>com.google.protobuf</groupId>
@@ -83,7 +83,7 @@
                 <dependencies>
                     <dependency>
                         <groupId>io.github.hurelhuyag</groupId>
-                        <artifactId>declarative-protobuf-generator</artifactId>
+                        <artifactId>protobuf-records-generator</artifactId>
                         <version>${project.version}</version>
                     </dependency>
                 </dependencies>

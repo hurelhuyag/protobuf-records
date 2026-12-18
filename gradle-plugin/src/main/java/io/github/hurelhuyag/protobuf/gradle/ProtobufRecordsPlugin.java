@@ -22,24 +22,24 @@ import java.util.Properties;
  * its output becomes a Java source directory of that source set. The api jar, which the generated code needs at
  * runtime, is added to {@code implementation}.
  */
-public final class DeclarativeProtobufPlugin implements Plugin<Project> {
+public final class ProtobufRecordsPlugin implements Plugin<Project> {
 
     @Override
     public void apply(Project project) {
         Properties versions = new Properties();
-        try (InputStream in = DeclarativeProtobufPlugin.class.getResourceAsStream("/declarative-protobuf.properties")) {
+        try (InputStream in = ProtobufRecordsPlugin.class.getResourceAsStream("/protobuf-records.properties")) {
             versions.load(in);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         String version = versions.getProperty("version");
-        DeclarativeProtobufExtension extension = project.getExtensions()
-            .create("proto", DeclarativeProtobufExtension.class);
+        ProtobufRecordsExtension extension = project.getExtensions()
+            .create("proto", ProtobufRecordsExtension.class);
         // declared here, defaulting to the generator of the plugin's own version; resolved through the classpath
         Provider<DependencyScopeConfiguration> generatorDependencies = project.getConfigurations().dependencyScope(
             "protoGenerator",
             configuration -> configuration.defaultDependencies(dependencies -> dependencies.add(
-                project.getDependencies().create("io.github.hurelhuyag:declarative-protobuf-generator:" + version)
+                project.getDependencies().create("io.github.hurelhuyag:protobuf-records-generator:" + version)
             ))
         );
         Provider<ResolvableConfiguration> generator = project.getConfigurations().resolvable(
@@ -61,7 +61,7 @@ public final class DeclarativeProtobufPlugin implements Plugin<Project> {
         }));
 
         project.getPluginManager().withPlugin("java", java -> {
-            project.getDependencies().add("implementation", "io.github.hurelhuyag:declarative-protobuf-api:" + version);
+            project.getDependencies().add("implementation", "io.github.hurelhuyag:protobuf-records-api:" + version);
             project.getExtensions().getByType(SourceSetContainer.class).configureEach(sourceSet -> {
                 TaskProvider<GenerateRecords> records = project.getTasks().register(
                     sourceSet.getTaskName("generate", "Records"), GenerateRecords.class, task -> {

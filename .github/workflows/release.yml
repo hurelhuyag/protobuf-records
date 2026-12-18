@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag vX.Y.Z and this publishes X.Y.Z of the parent pom, declarative-protobuf-api and
-# declarative-protobuf-generator to Maven Central. The version in pom.xml stays a -SNAPSHOT in git; the tag is the
+# Push a tag vX.Y.Z and this publishes X.Y.Z of the parent pom, protobuf-records-api and
+# protobuf-records-generator to Maven Central. The version in pom.xml stays a -SNAPSHOT in git; the tag is the
 # one place a release number is written, so the two cannot disagree.
 #
 # Repository secrets:
@@ -65,5 +65,5 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: >
           gh release create "$GITHUB_REF_NAME" --title "$VERSION" --generate-notes
-          api/target/declarative-protobuf-api-"$VERSION".jar
-          generator/target/declarative-protobuf-generator-"$VERSION".jar
+          api/target/protobuf-records-api-"$VERSION".jar
+          generator/target/protobuf-records-generator-"$VERSION".jar

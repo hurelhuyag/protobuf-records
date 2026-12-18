@@ -6,7 +6,7 @@ plugins {
 // one version for the whole project: the Maven build's, read from the root pom rather than repeated here
 val pom = file("../pom.xml").readText()
 group = "io.github.hurelhuyag"
-version = Regex("<artifactId>declarative-protobuf</artifactId>\\s*<version>([^<]+)</version>")
+version = Regex("<artifactId>protobuf-records</artifactId>\\s*<version>([^<]+)</version>")
     .find(pom)!!.groupValues[1]
 val protobufVersion = Regex("<protobuf.version>([^<]+)</protobuf.version>").find(pom)!!.groupValues[1]
 val junitVersion = Regex("<junit.version>([^<]+)</junit.version>").find(pom)!!.groupValues[1]
@@ -23,10 +23,10 @@ dependencies {
 
 gradlePlugin {
     plugins {
-        create("declarativeProtobuf") {
-            id = "io.github.hurelhuyag.declarative-protobuf"
-            implementationClass = "io.github.hurelhuyag.protobuf.gradle.DeclarativeProtobufPlugin"
-            displayName = "declarative-protobuf"
+        create("protobufRecords") {
+            id = "io.github.hurelhuyag.protobuf-records"
+            implementationClass = "io.github.hurelhuyag.protobuf.gradle.ProtobufRecordsPlugin"
+            displayName = "protobuf-records"
             description = "Generates Java records and their codecs from .proto files"
         }
     }
@@ -34,7 +34,7 @@ gradlePlugin {
 
 // the versions the plugin hands to consumers: its own for the generator and api, protobuf's for protoc
 val pluginProperties = tasks.register<WriteProperties>("pluginProperties") {
-    destinationFile = layout.buildDirectory.file("generated/plugin-properties/declarative-protobuf.properties")
+    destinationFile = layout.buildDirectory.file("generated/plugin-properties/protobuf-records.properties")
     property("version", version)
     property("protobufVersion", protobufVersion)
 }

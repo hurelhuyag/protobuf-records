@@ -1,4 +1,4 @@
-// The narrative example: a realistic message, generated into records by declarative-protobuf-generator.
+// The narrative example: a realistic message, generated into records by protobuf-records-generator.
 syntax = "proto3";
 
 package example.orders;
