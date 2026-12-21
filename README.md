@@ -152,7 +152,7 @@ public final class UuidConverter implements ProtoConverter<ProtoUuid, UUID> {
 Naming a **message** converts every field of that type, wherever it is used: declare it once, not per field.
 Naming a **field** converts that field alone and takes precedence over its message type's conversion; it is also
 the way to convert a scalar. Names are schema full names, so `--package` does not change them, and a message of
-an imported file can be converted too. The Java type may be generic (`java.util.Optional<java.lang.String>`). A name
+an imported file can be converted too. The Java type may be generic (`java.util.Set<java.lang.String>`). A name
 that is not in the schema, a map field or a map entry, or the same name converted twice, fails the build.
 
 `W` is what the generator would otherwise have used — the generated record for a message field, the boxed scalar
@@ -163,6 +163,30 @@ generated, because the converter needs it, and a converted message's record is n
 each other. A schema type that already has that name next to it fails the build. A conversion of a single field
 leaves its message's record unprefixed, since that record is still used as itself elsewhere. Converters need a public no-arg constructor and must
 be stateless; one instance is shared per codec.
+
+## Nullness annotations (JSpecify)
+
+With `--jspecify` (Gradle: `jspecify = true`), the records say in their types what may be null, using
+[JSpecify](https://jspecify.dev). IntelliJ, NullAway and other checkers then warn about a missed null check, and Kotlin
+sees `Address?` where it would otherwise see a platform type:
+
+```java
+@NullMarked                          // nothing here is null unless marked
+public record Order(
+    Uuid id,
+    @Nullable Address shipping,      // optional
+    List<Line> lines,
+    @Nullable Integer discountPercent,
+    @Nullable Payment payment        // oneof
+) { ... }
+```
+
+Only `optional` fields and oneofs are `@Nullable`, which is exactly what the constructor already allows: it refuses
+null for every other field, and collections are never null. The annotations change no behaviour.
+
+It is off by default, because the generated sources then refer to JSpecify and your project has to compile against
+it. Add `org.jspecify:jspecify` (1.0.1, a few kilobytes of annotations with no dependencies of its own) as a normal
+dependency. The codecs are not annotated; they are generated internals that checkers skip.
 
 ## Maven
 
@@ -221,13 +245,15 @@ changing.
 </build>
 ```
 
-Options go below `<mainClass>`. Each is optional, and all but `--package` can be repeated. Replace the names with your
-own: a rule that matches nothing in your schema fails the build.
+Options go below `<mainClass>`. Each is optional, and `--convert`, `--implements` and `--annotate` can be repeated.
+Replace the names with your own: a rule that matches nothing in your schema fails the build.
 
 ```xml
 <jvmArgs>
     <!-- the Java package of everything generated, instead of each file's java_package -->
     <jvmArg>--package=com.acme.wire</jvmArg>
+    <!-- JSpecify annotations that say what may be null; needs the org.jspecify:jspecify dependency -->
+    <jvmArg>--jspecify</jvmArg>
     <!-- a message or a field as a Java type of your own, through your converter -->
     <jvmArg>--convert=example.orders.Uuid=java.util.UUID:com.acme.UuidConverter</jvmArg>
     <jvmArg>--convert=example.orders.Order.created_millis=java.time.Instant:com.acme.MillisConverter</jvmArg>
@@ -285,6 +311,9 @@ repositories {
 proto {
     // --package: the Java package of everything generated; leave it out to keep each file's java_package
     javaPackage = "com.acme.wire"
+
+    // --jspecify: JSpecify annotations that say what may be null; needs implementation("org.jspecify:jspecify:1.0.1")
+    jspecify = true
 
     // --convert: convert(<message or field>, <java type>, <converter>)
     convert("example.orders.Uuid", "java.util.UUID", "com.acme.UuidConverter")                      // a message

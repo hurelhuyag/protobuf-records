@@ -1,6 +1,8 @@
 package io.github.hurelhuyag.protobuf.example;
 
 import io.github.hurelhuyag.protobuf.Proto;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -16,11 +18,29 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ExampleTest {
+
+    /** With --jspecify, what tools and Kotlin see: optional fields and the oneof may be null, nothing else. */
+    @Test
+    void nullness() {
+        assertTrue(Order.class.isAnnotationPresent(NullMarked.class));
+        Map<String, Boolean> nullable = new LinkedHashMap<>();
+        for (var component : Order.class.getRecordComponents()) {
+            nullable.put(component.getName(), component.getAnnotatedType().isAnnotationPresent(Nullable.class));
+        }
+        assertTrue(nullable.get("shipping"));
+        assertTrue(nullable.get("discountPercent"));
+        assertTrue(nullable.get("payment"));
+        assertFalse(nullable.get("id"));
+        assertFalse(nullable.get("customer"));
+        assertFalse(nullable.get("lines"));
+        assertFalse(nullable.get("attributes"));
+    }
 
     @Test
     void roundTrip() throws IOException {

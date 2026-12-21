@@ -29,6 +29,12 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- on the classpath the tests compile generated sources against -->
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

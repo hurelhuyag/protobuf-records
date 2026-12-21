@@ -16,22 +16,23 @@ final class EnumWriter {
     private EnumWriter() {
     }
 
-    static String write(EnumDescriptor enumType) {
+    static String write(EnumDescriptor enumType, boolean jspecify) {
         SourceWriter w = new SourceWriter();
         String packageName = Names.javaPackage(enumType.getFile());
         if (!packageName.isEmpty()) w.line("package " + packageName + ";").line("");
-        body(w, enumType, true);
+        body(w, enumType, true, jspecify);
         return w.toString();
     }
 
     /** The enum declaration itself, for a file of its own or nested inside a record. */
-    static void body(SourceWriter w, EnumDescriptor enumType, boolean topLevel) {
+    static void body(SourceWriter w, EnumDescriptor enumType, boolean topLevel, boolean jspecify) {
         Map<String, Integer> constants = new LinkedHashMap<>();
         for (EnumValueDescriptor value : enumType.getValues()) {
             constants.putIfAbsent(Names.enumConstant(value), value.getNumber());
         }
         w.line("/** Generated from {@code " + enumType.getFullName() + "}. */");
         if (topLevel) w.line("@javax.annotation.processing.Generated(\"" + Generator.NAME + "\")");
+        if (topLevel && jspecify) w.line("@org.jspecify.annotations.NullMarked");
         w.open("public enum " + enumType.getName() + " {");
         w.line("");
         for (Map.Entry<String, Integer> constant : constants.entrySet()) {

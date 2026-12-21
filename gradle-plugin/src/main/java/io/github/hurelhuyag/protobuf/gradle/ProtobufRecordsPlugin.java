@@ -35,6 +35,7 @@ public final class ProtobufRecordsPlugin implements Plugin<Project> {
         String version = versions.getProperty("version");
         ProtobufRecordsExtension extension = project.getExtensions()
             .create("proto", ProtobufRecordsExtension.class);
+        extension.getJspecify().convention(false);
         // declared here, defaulting to the generator of the plugin's own version; resolved through the classpath
         Provider<DependencyScopeConfiguration> generatorDependencies = project.getConfigurations().dependencyScope(
             "protoGenerator",
@@ -74,6 +75,7 @@ public final class ProtobufRecordsPlugin implements Plugin<Project> {
                         task.getDescriptorSet().from(proto.map(GenerateProtoTask::getDescriptorPath));
                         task.getGeneratorClasspath().from(generator);
                         task.getJavaPackage().set(extension.getJavaPackage());
+                        task.getJspecify().set(extension.getJspecify());
                         task.getInterfaces().set(extension.getInterfaces());
                         task.getAnnotations().set(extension.getAnnotations());
                         task.getConversions().set(extension.getConversions());

@@ -265,7 +265,7 @@ class TypeNamesTest {
                 .addFile(DurationProto.getDescriptor().toProto())
                 .addFile(file)
                 .build(),
-            List.of("shop.proto"), null, new Customizations(List.of(), List.of(), conversions)
+            List.of("shop.proto"), null, new Customizations(List.of(), List.of(), conversions, false)
         );
     }
 

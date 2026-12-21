@@ -23,7 +23,8 @@ final class Sources {
     private static final List<String> COMMON = List.of(
         "java.util.List", "java.util.Map", "java.util.ArrayList", "java.util.LinkedHashMap", "java.util.Objects",
         "java.nio.ByteBuffer", "java.time.Instant", "java.time.Duration", "javax.annotation.processing.Generated",
-        "io.github.hurelhuyag.protobuf.internal.ImmutableFields"
+        "io.github.hurelhuyag.protobuf.internal.ImmutableFields", "org.jspecify.annotations.NullMarked",
+        "org.jspecify.annotations.Nullable"
     );
 
     /** What every codec imports and names without its package, so that no other type may be called that there. */
@@ -94,7 +95,12 @@ final class Sources {
             String trimmed = line.stripLeading();
             boolean comment = trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*");
             if (comment || line.startsWith("import ") || line.startsWith("package ")) continue;
-            lines.set(i, rewrite(line, scope, imports));
+            // a type-use annotation goes on the simple name of a qualified type: Order.@Nullable Payment
+            lines.set(i, rewrite(line, scope, imports).replaceAll(
+                "(@(?:org\\.jspecify\\.annotations\\.)?Nullable) ((?:\\p{javaJavaIdentifierPart}+\\.)+)"
+                    + "(?=\\p{javaJavaIdentifierStart})",
+                "$2$1 "
+            ));
         }
         return withImports(lines, imports);
     }

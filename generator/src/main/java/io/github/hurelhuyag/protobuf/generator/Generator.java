@@ -156,7 +156,10 @@ public final class Generator {
         }
         Sources.Scope scope = Sources.Scope.of(packageName, topLevel, nestedNames, introduced);
         for (EnumDescriptor enumType : file.getEnumTypes()) {
-            put(sources, path(directory, enumType.getName()), EnumWriter.write(enumType), scope);
+            put(
+                sources, path(directory, enumType.getName()), EnumWriter.write(enumType, customizations.jspecify()),
+                scope
+            );
         }
         for (Descriptor message : file.getMessageTypes()) {
             put(

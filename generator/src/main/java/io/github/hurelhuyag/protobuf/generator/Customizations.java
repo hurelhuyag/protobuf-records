@@ -13,10 +13,14 @@ import java.util.List;
  * @param interfaces  types written into the {@code implements} clause of every record a rule matches
  * @param annotations annotations written on every record a rule matches
  * @param conversions Java types that messages or fields are seen as, through a converter
+ * @param jspecify    whether records and enums say which values may be null, with JSpecify's {@code @NullMarked} and
+ *                    {@code @Nullable}; the application then compiles against {@code org.jspecify:jspecify}
  */
-public record Customizations(List<Rule> interfaces, List<Rule> annotations, List<Conversion> conversions) {
+public record Customizations(
+    List<Rule> interfaces, List<Rule> annotations, List<Conversion> conversions, boolean jspecify
+) {
 
-    public static final Customizations NONE = new Customizations(List.of(), List.of(), List.of());
+    public static final Customizations NONE = new Customizations(List.of(), List.of(), List.of(), false);
 
     /**
      * @param pattern a message's full name ({@code example.orders.Order}), a package or enclosing message followed

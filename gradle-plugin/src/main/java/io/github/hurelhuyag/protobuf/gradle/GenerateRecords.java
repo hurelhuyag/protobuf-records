@@ -42,6 +42,9 @@ public abstract class GenerateRecords extends DefaultTask {
     public abstract Property<String> getJavaPackage();
 
     @Input
+    public abstract Property<Boolean> getJspecify();
+
+    @Input
     public abstract ListProperty<String> getInterfaces();
 
     @Input
@@ -60,6 +63,7 @@ public abstract class GenerateRecords extends DefaultTask {
     void generate() {
         List<String> args = new ArrayList<>();
         if (getJavaPackage().isPresent()) args.add("--package=" + getJavaPackage().get());
+        if (getJspecify().get()) args.add("--jspecify");
         for (String rule : getInterfaces().get()) args.add("--implements=" + rule);
         for (String rule : getAnnotations().get()) args.add("--annotate=" + rule);
         for (String conversion : getConversions().get()) args.add("--convert=" + conversion);

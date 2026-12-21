@@ -186,4 +186,47 @@ class ProtobufRecordsPluginTest {
             result.getOutput()
         );
     }
+
+    @Test
+    void jspecifyMarksWhatMayBeNull(@TempDir Path project) throws IOException {
+        write(project.resolve("settings.gradle.kts"), "rootProject.name = \"nullness\"\n");
+        write(project.resolve("build.gradle.kts"), """
+            plugins {
+                java
+                id("io.github.hurelhuyag.protobuf-records")
+            }
+
+            repositories {
+                mavenLocal()
+                mavenCentral()
+            }
+
+            dependencies {
+                implementation("org.jspecify:jspecify:1.0.1")
+            }
+
+            proto {
+                jspecify = true
+            }
+            """);
+        write(project.resolve("src/main/proto/point.proto"), """
+            syntax = "proto3";
+            package nullness;
+
+            message Point {
+              int32 x = 1;
+              optional string label = 2;
+            }
+            """);
+
+        BuildResult result = GradleRunner.create()
+            .withProjectDir(project.toFile())
+            .withPluginClasspath()
+            .withArguments("compileJava")
+            .build();
+        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
+        String point = Files.readString(project.resolve("build/generated/sources/records/main/nullness/Point.java"));
+        assertTrue(point.contains("@NullMarked\npublic record Point("), point);
+        assertTrue(point.contains("@Nullable String label"), point);
+    }
 }

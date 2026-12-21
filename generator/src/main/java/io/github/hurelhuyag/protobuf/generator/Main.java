@@ -23,6 +23,7 @@ import java.util.stream.Stream;
  *       directory. The options, each but the first repeatable:
  *       <ul>
  *         <li>{@code --package=<java package>} puts everything generated in one package;</li>
+ *         <li>{@code --jspecify} marks what may be null with JSpecify's annotations;</li>
  *         <li>{@code --implements=<message pattern>=<interface>} adds an interface to matching records;</li>
  *         <li>{@code --annotate=<message pattern>=<annotation>} adds a marker annotation to matching records;</li>
  *         <li>{@code --convert=<message or field>=<java type>:<converter>} declares fields of that message type, or
@@ -46,12 +47,15 @@ public final class Main {
 
         static Options parse(List<String> args) {
             String packageOverride = null;
+            boolean jspecify = false;
             List<Customizations.Rule> interfaces = new ArrayList<>();
             List<Customizations.Rule> annotations = new ArrayList<>();
             List<Customizations.Conversion> conversions = new ArrayList<>();
             List<String> rest = new ArrayList<>();
             for (String arg : args) {
-                if (arg.startsWith("--package=")) {
+                if (arg.equals("--jspecify")) {
+                    jspecify = true;
+                } else if (arg.startsWith("--package=")) {
                     packageOverride = arg.substring("--package=".length());
                 } else if (arg.startsWith("--implements=")) {
                     interfaces.add(Customizations.Rule.parse("--implements", arg.substring("--implements=".length())));
@@ -63,7 +67,9 @@ public final class Main {
                     rest.add(arg);
                 }
             }
-            return new Options(packageOverride, new Customizations(interfaces, annotations, conversions), rest);
+            return new Options(
+                packageOverride, new Customizations(interfaces, annotations, conversions, jspecify), rest
+            );
         }
     }
 
@@ -78,7 +84,8 @@ public final class Main {
                 options.customizations()
             );
         } else {
-            System.err.println("usage: [--package=<java package>] [--implements=<message pattern>=<interface>]..."
+            System.err.println("usage: [--package=<java package>] [--jspecify]"
+                + " [--implements=<message pattern>=<interface>]..."
                 + " [--annotate=<message pattern>=<annotation>]..."
                 + " [--convert=<message or field>=<java type>:<converter>]..."
                 + " <descriptor-set.pb> <output-dir> [proto-file...]");

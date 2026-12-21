@@ -8,6 +8,7 @@ import org.gradle.api.provider.Property;
  * <pre>
  * proto {
  *     javaPackage = "com.acme.wire"
+ *     jspecify = true
  *     implement("example.orders.Order", "com.acme.Identified")
  *     annotate("*", "com.acme.WireRecord")
  *     convert("example.orders.Uuid", "java.util.UUID", "com.acme.UuidConverter")
@@ -18,6 +19,12 @@ public abstract class ProtobufRecordsExtension {
 
     /** Java package for everything generated, replacing each file's {@code java_package}; unset keeps the schema's. */
     public abstract Property<String> getJavaPackage();
+
+    /**
+     * Whether records say which values may be null, with JSpecify's {@code @NullMarked} and {@code @Nullable}: the
+     * generator's {@code --jspecify}. The project then needs {@code org.jspecify:jspecify} to compile. Off by default.
+     */
+    public abstract Property<Boolean> getJspecify();
 
     /** {@code <message pattern>=<interface>} rules, as {@link #implement} adds them. */
     public abstract ListProperty<String> getInterfaces();

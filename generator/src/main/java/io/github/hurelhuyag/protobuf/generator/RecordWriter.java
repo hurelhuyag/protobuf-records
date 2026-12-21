@@ -13,6 +13,7 @@ import java.util.List;
 final class RecordWriter {
 
     private static final String IMMUTABLE = "io.github.hurelhuyag.protobuf.internal.ImmutableFields.";
+    private static final String NULLABLE = "@org.jspecify.annotations.Nullable ";
 
     private final SourceWriter w = new SourceWriter();
     private final Customizations customizations;
@@ -40,6 +41,7 @@ final class RecordWriter {
         List<Field> fields = TypeMapper.fields(message, customizations);
         w.line("/** Generated from {@code " + message.getFullName() + "}. */");
         if (topLevel) w.line("@javax.annotation.processing.Generated(\"" + Generator.NAME + "\")");
+        if (topLevel && customizations.jspecify()) w.line("@org.jspecify.annotations.NullMarked");
         for (String annotation : customizations.annotationsFor(message)) w.line("@" + annotation);
         String declaration = "public record " + Names.recordName(message, customizations) + "(";
         List<String> interfaces = customizations.interfacesFor(message);
@@ -53,7 +55,12 @@ final class RecordWriter {
                 String comma = i < fields.size() - 1 ? "," : "";
                 // the schema name only earns a comment where it differs from the component name
                 String comment = field.name().equals(field.protoName()) ? "" : " // " + field.protoName();
-                w.line(type(field, message) + " " + field.name() + comma + comment);
+                boolean nullable = field instanceof Field.Oneof
+                    || field instanceof Field.Singular s && s.descriptor().toProto().getProto3Optional();
+                w.line(
+                    (nullable && customizations.jspecify() ? NULLABLE : "") + type(field, message) + " " + field.name()
+                        + comma + comment
+                );
             }
             w.close(")" + body);
             w.indent();
@@ -61,7 +68,9 @@ final class RecordWriter {
         compactConstructor(message, fields);
         for (Field field : fields) {
             if (field instanceof Field.Singular s && s.value().isByteBuffer()) {
-                byteBufferAccessor(s.name(), s.descriptor().toProto().getProto3Optional());
+                byteBufferAccessor(
+                    s.name(), s.descriptor().toProto().getProto3Optional(), s.descriptor().toProto().getProto3Optional()
+                );
             }
         }
         for (Field field : fields) {
@@ -69,7 +78,7 @@ final class RecordWriter {
         }
         for (EnumDescriptor nested : message.getEnumTypes()) {
             w.line("");
-            EnumWriter.body(w, nested, false);
+            EnumWriter.body(w, nested, false, false);
         }
         for (Descriptor nested : message.getNestedTypes()) {
             if (nested.getOptions().getMapEntry()) continue;
@@ -111,11 +120,17 @@ final class RecordWriter {
         w.close();
     }
 
-    /** A buffer's position moves as it is read, so each caller gets a buffer of its own over the same bytes. */
-    private void byteBufferAccessor(String name, boolean nullable) {
+    /**
+     * A buffer's position moves as it is read, so each caller gets a buffer of its own over the same bytes.
+     *
+     * @param nullable whether the component may hold null, which the accessor then passes on
+     * @param optional whether null is a value the schema allows, and so one JSpecify should declare
+     */
+    private void byteBufferAccessor(String name, boolean nullable, boolean optional) {
         w.line("");
         w.line("@java.lang.Override");
-        w.open("public java.nio.ByteBuffer " + name + "() {");
+        w.open("public " + (optional && customizations.jspecify() ? NULLABLE : "") + "java.nio.ByteBuffer " + name
+            + "() {");
         w.line("return " + (nullable ? name + " == null ? null : " : "") + name + ".duplicate();");
         w.close();
     }
@@ -139,7 +154,7 @@ final class RecordWriter {
                 w.open("public " + simpleName(member.type()) + " {");
                 w.line("value = " + IMMUTABLE + "byteBuffer(value);");
                 w.close();
-                byteBufferAccessor("value", true);
+                byteBufferAccessor("value", true, false);
                 w.close();
             } else {
                 w.line(declaration + "}");

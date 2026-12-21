@@ -28,6 +28,11 @@
             <groupId>io.github.hurelhuyag</groupId>
             <artifactId>protobuf-records-api</artifactId>
         </dependency>
+        <!-- the annotations the generator writes into the records, as asked for below -->
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -60,6 +65,8 @@
                             <version>${project.version}</version>
                             <mainClass>io.github.hurelhuyag.protobuf.generator.Main</mainClass>
                             <jvmArgs>
+                                <!-- @NullMarked records, with @Nullable on optional fields and oneofs -->
+                                <jvmArg>--jspecify</jvmArg>
                                 <!-- optional customizations: <message pattern>=<java type>, each repeatable -->
                                 <jvmArg>--implements=example.orders.Order=io.github.hurelhuyag.protobuf.example.Identified</jvmArg>
                                 <jvmArg>--annotate=*=io.github.hurelhuyag.protobuf.example.WireRecord</jvmArg>

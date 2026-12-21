@@ -41,7 +41,8 @@ class GeneratorTest {
                 new Customizations.Conversion(
                     "demo.Everything.created_millis", "java.time.Instant", "demo.MillisConverter"
                 )
-            )
+            ),
+            false
         ));
         Path sourceDirectory = dir.resolve("generated");
         for (Map.Entry<String, String> source : sources.entrySet()) {
@@ -214,7 +215,7 @@ class GeneratorTest {
                     new Customizations.Rule("demo.Point", "java.io.Serializable")
                 ),
                 List.of(new Customizations.Rule("demo.*", "demo.Marker")),
-                List.of()
+                List.of(), false
             )
         );
         Path sourceDirectory = customized.resolve("generated");
@@ -240,7 +241,7 @@ class GeneratorTest {
     void aCustomizationThatMatchesNothingFailsTheBuild() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Generator.generate(
             TestSchema.set(), List.of("demo.proto"), null, new Customizations(
-                List.of(new Customizations.Rule("demo.Pointt", "java.io.Serializable")), List.of(), List.of()
+                List.of(new Customizations.Rule("demo.Pointt", "java.io.Serializable")), List.of(), List.of(), false
             )
         ));
         assertEquals("'demo.Pointt' (for java.io.Serializable) matches no generated message", e.getMessage());
@@ -265,7 +266,8 @@ class GeneratorTest {
             .build();
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Generator.generate(
             set, List.of("demo.proto"), null, new Customizations(
-                List.of(), List.of(), List.of(new Customizations.Conversion("demo.Uuid", "java.util.UUID", "demo.C"))
+                List.of(), List.of(), List.of(new Customizations.Conversion("demo.Uuid", "java.util.UUID", "demo.C")),
+                false
             )
         ));
         assertEquals(
@@ -281,7 +283,8 @@ class GeneratorTest {
         for (String target : List.of("demo.Uuidd", "demo.Everything.owners", "demo.Everything.OwnersEntry")) {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Generator.generate(
                 TestSchema.set(), List.of("demo.proto"), null, new Customizations(
-                    List.of(), List.of(), List.of(new Customizations.Conversion(target, "java.util.UUID", "demo.C"))
+                    List.of(), List.of(), List.of(new Customizations.Conversion(target, "java.util.UUID", "demo.C")),
+                    false
                 )
             ));
             assertEquals(
@@ -297,7 +300,8 @@ class GeneratorTest {
                 List.of(), List.of(), List.of(
                     new Customizations.Conversion("demo.Uuid", "java.util.UUID", "demo.UuidConverter"),
                     new Customizations.Conversion("demo.Uuid", "java.lang.String", "demo.UuidStrings")
-                )
+                ),
+                false
             )
         ));
         assertEquals("'demo.Uuid' is converted more than once", e.getMessage());
@@ -330,7 +334,8 @@ class GeneratorTest {
                 List.of(), List.of(), List.of(
                     new Customizations.Conversion("demo.Point", "demo.Xy", "demo.XyConverter"),
                     new Customizations.Conversion("demo.Segment", "demo.Line", "demo.LineConverter")
-                )
+                ),
+                false
             )
         );
         Path sourceDirectory = nested.resolve("generated");
